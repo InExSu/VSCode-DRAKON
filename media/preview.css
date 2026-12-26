@@ -33,3 +33,5 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 #notes[hidden], #warning[hidden] { display: none; }
 
 body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; border-color: #f0cf6b; }
+
+@media (max-width: 600px) { .toolbar { flex-wrap: wrap; } .controls { width: 100%; min-width: 0; justify-content: flex-start; flex-shrink: 1; } footer span:first-child { display: none; } }

@@ -209,6 +209,13 @@ async function run(){
     await page.waitForTimeout(100);
     assert.ok(await page.locator('#message').isHidden());
     checked('Resize rerenders');
+    await page.setViewportSize({width:390,height:650});
+    await page.waitForFunction(()=>document.querySelector('#area canvas').width<=390);
+    assert.ok(await page.getByRole('button',{name:'JSON',exact:true}).isVisible());
+    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    assert.ok(await page.locator('#source-text').isVisible());
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    checked('Narrow split editor keeps view controls usable');
     assert.deepEqual(errors,[]);
     assert.deepEqual(violations,[]);
     console.log('RESULT',checks+' browser scenarios passed; errors=0; external requests=0; assets='+new Set(requested).size);

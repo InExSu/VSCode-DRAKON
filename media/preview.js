@@ -155,7 +155,7 @@
   // panel above the canvas is also available to keyboard-only users.
   area.addEventListener('pointermove',()=>{hoveredId=undefined;},true);
   area.addEventListener('pointermove',()=>{
-    const text=hoveredId===null?notesData?.description:notesData?.hints?.[hoveredId];
+    const text=hoveredId===undefined?'':hoveredId===null?notesData?.description:notesData?.hints?.[hoveredId];
     area.title=typeof text==='string'?text:'';
   });
   area.addEventListener('pointerleave',()=>{area.removeAttribute('title');hoveredId=undefined;});
