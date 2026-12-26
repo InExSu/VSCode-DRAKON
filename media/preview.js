@@ -3,12 +3,15 @@
   const api = acquireVsCodeApi();
   const byId = id => document.getElementById(id);
   const area = byId('area'), message = byId('message'), status = byId('status'), title = byId('title');
+  const warning = byId('warning'), notes = byId('notes'), notesBody = byId('notes-body');
+  let notesData, hoveredId;
   const controls = ['minus','reset','plus','home'].map(byId);
   let widget, current, pending, renderedRevision = -1, running = false, zoom = 10000;
   const config = {
     canSelect:false, allowResize:false, canvasIcons:true, textFormat:'plain',
     yes:'Да', no:'Нет', end:'Конец', exit:'Выход', branch:'Ветка',
     startEditContent(){}, showContextMenu(){},
+    getCursorForItem(primitive){hoveredId=primitive?.type==='header'?'header':primitive?.id;return 'grab';},
     onZoomChanged(value){zoom=value; byId('reset').textContent=Math.round(value/100)+'%';},
     theme:{background:'#f5f6f8', iconBack:'#fff', iconBorder:'#495a6c', color:'#172b3a',
       backText:'#172b3a', lineColor:'#33495b', lineWidth:1}
@@ -16,8 +19,29 @@
   const setStatus = value => { status.textContent = value; };
   const enable = value => { for (const b of controls) b.disabled = !value; };
   const noEdit = {stop(){},pushEdit(){}};
+  function updateNotes(preview,items={}) {
+    notesData=preview;
+    hoveredId=undefined;
+    area.removeAttribute('title');
+    warning.textContent=(preview?.warnings||[]).join('\n');
+    warning.hidden=!warning.textContent;
+    notesBody.replaceChildren();
+    if (preview?.description) {
+      const paragraph=document.createElement('p');
+      paragraph.textContent=preview.description;
+      notesBody.append(paragraph);
+    }
+    for (const [id,hint] of Object.entries(preview?.hints||{})) {
+      const row=document.createElement('p'), label=document.createElement('strong');
+      label.textContent=(items[id]?.content||id)+': ';
+      row.append(label,document.createTextNode(hint));
+      notesBody.append(row);
+    }
+    notes.hidden=!notesBody.childElementCount;
+    if (notes.hidden) notes.open=false;
+  }
   const errorView = reason => {
-    area.replaceChildren(); widget = undefined; current = undefined;
+    area.replaceChildren(); widget = undefined; current = undefined; updateNotes();
     title.textContent = 'Схема ДРАКОН';
     message.textContent = 'Схема не может быть показана.\n' + reason + '\nИсправьте исходный файл и сохраните его.';
     message.hidden = false; setStatus('Ошибка'); enable(false);
@@ -51,8 +75,10 @@
             widget = createDrakonWidget();
             area.replaceChildren(widget.render(...measure(),config));
           }
-          await widget.setDiagram('preview',doc.diagram,noEdit,false);
-          current = doc.diagram;
+          const {preview,...diagram}=doc.diagram;
+          await widget.setDiagram('preview',diagram,noEdit,false);
+          current = diagram;
+          updateNotes(preview,diagram.items);
           title.textContent = doc.diagram.name;
           message.hidden=true;
           enable(true);
@@ -73,6 +99,14 @@
   document.addEventListener('click',event=>{
     if (event.target.closest?.('a')) {event.preventDefault();event.stopPropagation();}
   },true);
+  // Hover notes are plain strings, never HTML or active links. The details
+  // panel above the canvas is also available to keyboard-only users.
+  area.addEventListener('pointermove',()=>{hoveredId=undefined;},true);
+  area.addEventListener('pointermove',()=>{
+    const text=hoveredId==='header'?notesData?.description:notesData?.hints?.[hoveredId];
+    area.title=typeof text==='string'?text:'';
+  });
+  area.addEventListener('pointerleave',()=>{area.removeAttribute('title');hoveredId=undefined;});
   new ResizeObserver(resize).observe(area);
   window.addEventListener('message',event=>{
     const doc=event.data;

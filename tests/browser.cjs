@@ -63,13 +63,36 @@ async function run(){
       await page.waitForFunction(()=>document.querySelector('#area canvas') &&
         window.renderedTexts.length>0);
       const texts=await page.evaluate(()=>window.renderedTexts.join(' '));
-      assert.match(texts,/[А-Яа-я]/u);
+      if(!expectText) assert.match(texts,/[А-Яа-я]/u);
       if(expectText) assert.ok(texts.includes(expectText),JSON.stringify(texts.slice(0,250)));
       const canvas=await page.locator('#area canvas').first().evaluate(c=>({w:c.width,h:c.height,pixels:c.toDataURL().length}));
       assert.ok(canvas.w>800&&canvas.h>600&&canvas.pixels>10_000);
       checked('Native '+name+' — visible canvas and Russian labels');
     }
+    for (const [lang,kind,label] of [
+      ['en','atm-withdrawal','Take the card'],['ru','atm-withdrawal','Принять карту'],
+      ['en','sensor-polling','Open the measurement log'],['ru','sensor-polling','Открыть журнал измерений']
+    ]) {
+      const src=fixture('upstream/'+lang+'-'+kind);
+      await show(lang+' '+kind,src,label);
+      const data=JSON.parse(src);
+      if(kind==='atm-withdrawal') {
+        assert.ok(await page.locator('#warning').isHidden());
+        assert.ok(await page.locator('#notes').isVisible());
+        await page.locator('#notes summary').click();
+        assert.ok((await page.locator('#notes-body').textContent()).includes(data.items.a1.hint));
+        assert.ok((await page.locator('#notes-body').textContent()).includes(data.description));
+        await page.locator('#notes summary').click();
+      } else {
+        assert.ok(await page.locator('#warning').isVisible());
+        assert.match(await page.locator('#warning').textContent(),/Нет пути к завершению/);
+      }
+    }
+    checked('Four exact upstream diagrams render; annotation and nontermination warning are visible');
     for(const f of heads) await show(f,fixture(f));
+    assert.ok(await page.locator('#warning').isHidden());
+    assert.ok(await page.locator('#notes').isHidden());
+
     const before=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     await page.getByRole('button',{name:'Увеличить'}).click();
     await page.waitForFunction(()=>document.querySelector('#reset').textContent==='125%');
@@ -113,9 +136,15 @@ async function run(){
     await show('error-recovery',fixture('minimal'));
     const attack=JSON.parse(fixture('minimal'));attack.name='Проверка безопасности';attack.items['2'].content=attack.name;
     attack.items['4'].content='<script>alert(1)</script> <img src="https://example.invalid/pixel" onerror="window.pwned=1">';
+    attack.description='<script>window.pwned=1</script>';
+    attack.items['4'].hint='<img src=https://example.invalid/pixel onerror=window.pwned=1>';
     attack.items['4'].style='{"background":"url(https://example.invalid/pixel)"}';
     attack.items['4'].link='javascript:window.pwned=1';
     await show('plain-text payload',JSON.stringify(attack),'<script>');
+    await page.locator('#notes summary').click();
+    assert.match(await page.locator('#notes-body').textContent(),/<script>window.pwned=1<\/script>/);
+    assert.match(await page.locator('#notes-body').textContent(),/<img src=https:/);
+    await page.locator('#notes summary').click();
     assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('a').count(),0);
     assert.equal(await page.evaluate(()=>window.pwned),undefined);
     assert.deepEqual(unexpected,[]);

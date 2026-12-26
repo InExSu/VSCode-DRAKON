@@ -15,3 +15,10 @@ button:disabled { opacity: .5; cursor: default; }
 #message[hidden] { display: none; }
 footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 12px; min-height: 30px; border-top: 1px solid var(--vscode-panel-border,#b9c2c9); font-size: 11px; }
 #status { white-space: nowrap; }
+
+#warning { padding: 6px 12px; background: var(--vscode-inputValidation-warningBackground,#fff2cd); color: var(--vscode-editor-foreground,#172b3a); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder,#b88700); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7em; overflow: auto; }
+#notes { padding: 5px 12px; border-bottom: 1px solid var(--vscode-panel-border,#b9c2c9); }
+#notes summary { cursor: pointer; }
+#notes-body { max-height: 9em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#notes-body p { margin: 5px 0; }
+#notes[hidden], #warning[hidden] { display: none; }
