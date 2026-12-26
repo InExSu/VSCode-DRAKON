@@ -93,7 +93,7 @@ Seven native test diagrams are pinned to `claude-skills` commit 0d97da0d754fa21b
 - 59/59 Node tests: format, host adapter, compatibility and release-request protection.
 - 6/6 packaging tests: the clean VSIX is accepted; unexpected files, a missing license, changed runtime, a misleading manifest version and a changed icon are rejected.
 - 29/29 browser scenarios: actual DrakonWidget and Webview HTML/CSP, with only the VS Code host simulated. Zero external requests, zero page errors.
-- Actual desktop VS Code on Linux: both file associations, the real canvas, Diagram ↔ JSON, an external atomic file replacement, dirty-buffer priority, revert, and no writes by the viewer. CI and the release workflow run the same desktop gate; use `VSCODE_VERSION` to select the version (stable by default).
+- Actual desktop VS Code on Linux: both file associations, the real canvas, Diagram ↔ JSON, an external atomic file replacement, dirty-buffer priority, revert, and no writes by the viewer. CI and the release workflow test stable and the minimum version 1.85.0. In [CI 51932812745](https://github.com/InExSu/VSCode-DRAKON/actions/runs/51932812745), all five desktop scenarios passed in both 1.151.1 and 1.85.0 on Linux x64. Use `VSCODE_VERSION` to select a local test version (stable by default).
 - On 26 December 2026 the owner confirmed version 0.1.0 in VS Code/macOS. Desktop Windows and macOS have not been tested separately for 0.2.0.
 
 For an alternative Chromium installation, set `PLAYWRIGHT_MODULE` (path to Playwright when not installed in the current Node environment) and `CHROME_BIN` (external Chromium). The browser test intercepts every request and returns just four local resources; all other requests are blocked and treated as errors.
