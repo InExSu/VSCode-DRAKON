@@ -25,7 +25,9 @@ async function execute(op,value){
   switch(op){
     case 'connect':
       if(!/^\d+$/.test(value))throw Error('Invalid loopback port');
-      browser=await chromium.connectOverCDP('http://127.0.0.1:'+value,{timeout:30000});
+      // Old Electron does not implement Browser.setDownloadBehavior. Our
+      // existing workbench context needs no download, focus or media overrides.
+      browser=await chromium.connectOverCDP('http://127.0.0.1:'+value,{timeout:30000,noDefaults:true});
       return process.versions.node;
     case 'find':return findFrame(value);
     case 'hasCanvas':return (await frame.locator('#area canvas').count())>0;
