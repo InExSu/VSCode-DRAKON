@@ -22,6 +22,12 @@ test('reject changed runtime bytes',async()=>{
 test('reject a misleading version in VSIX identity',async()=>{
   const entries=await readEntries(output);
   const xml=entries.get('extension.vsixmanifest').toString('utf8');
-  entries.set('extension.vsixmanifest',Buffer.from(xml.replace('Version="0.1.0"','Version="9.9.9"')));
+  entries.set('extension.vsixmanifest',Buffer.from(xml.replace('Version="'+require('../package.json').version+'"','Version="9.9.9"')));
   assert.throws(()=>validateEntries(entries),/manifest version/);
+});
+
+test('reject changed branding icon',async()=>{
+  const entries=await readEntries(output);
+  entries.set('extension/assets/icon.png',Buffer.from('modified'));
+  assert.throws(()=>validateEntries(entries),/bytes differ/);
 });

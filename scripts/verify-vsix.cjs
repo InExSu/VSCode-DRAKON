@@ -12,7 +12,8 @@ const output = path.join(ROOT,'dist',pkg.name+'-'+pkg.version+'.vsix');
 const runtime = [
   'package.json','src/diagram.js','src/extension.js','src/html.js',
   'media/preview.js','media/preview.css','media/vendor/drakonwidget.js',
-  'media/vendor/NOTICE.md','media/vendor/UNLICENSE'
+  'media/vendor/NOTICE.md','media/vendor/UNLICENSE',
+  'assets/drakon-hero.png','assets/icon.png','assets/NOTICE.md'
 ];
 const sourceFor = new Map(runtime.map(name=>['extension/'+name,name]));
 sourceFor.set('extension/LICENSE.txt','LICENSE');
@@ -36,7 +37,7 @@ function readEntries(file) {
       zip.on('entry',entry=>{
         const name=entry.fileName;
         if(!expected.has(name)||entries.has(name))return stop(Error('Unexpected or duplicate VSIX entry: '+name));
-        if(entry.uncompressedSize>2_000_000)return stop(Error('Oversized VSIX entry: '+name));
+        if(entry.uncompressedSize>(name==='extension/assets/drakon-hero.png'?4_000_000:2_000_000))return stop(Error('Oversized VSIX entry: '+name));
         zip.openReadStream(entry,(err,stream)=>{
           if(err)return stop(err);
           const chunks=[];
@@ -57,8 +58,8 @@ function readEntries(file) {
 // its documented repository transformation; all executable bytes are exact.
 function readmeWithAbsoluteLinks(raw) {
   const base='https://github.com/InExSu/VSCode-DRAKON/blob/HEAD/';
-  return raw.replace(/\]\((LICENSE|package\.json|README\.en\.md|media\/vendor\/NOTICE\.md)\)/g,
-    (_,file)=>']('+base+file+')');
+  return raw.replace(/\]\((LICENSE|package\.json|README\.en\.md|media\/vendor\/NOTICE\.md|assets\/NOTICE\.md)\)/g,
+    (_,file)=>']('+base+file+')').replace('src="assets/drakon-hero.png"','src="https://github.com/InExSu/VSCode-DRAKON/raw/HEAD/assets/drakon-hero.png"');
 }
 function validateEntries(entries) {
   assert.deepEqual([...entries.keys()].sort(), [...expected].sort(), 'VSIX file list must match the allowlist exactly.');
@@ -83,10 +84,17 @@ function validateEntries(entries) {
   assert.deepEqual(m.contributes.customEditors[0].selector.map(x=>x.filenamePattern),
     ['*.drakon','*.drakon.json']);
   assert.equal(m.license,'MIT');
+  assert.equal(m.icon,'assets/icon.png');
+  assert.equal(sha256(entries.get('extension/assets/drakon-hero.png')), '40f2ab1a6611132bfa156731bb9a439f444e5d6cb759f25866aa2650450c75c0');
+  const icon=entries.get('extension/assets/icon.png');
+  assert.equal(icon.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(icon.readUInt32BE(16),256);
+  assert.equal(icon.readUInt32BE(20),256);
   const xml=entries.get('extension.vsixmanifest').toString('utf8');
   assert.match(xml,/<Identity\b[^>]*\bId="vscode-drakon"[^>]*\bPublisher="InExSu"/);
   assert.ok(xml.includes('Version="'+pkg.version+'"'), 'VSIX manifest version differs.');
   assert.ok(xml.includes('<InstallationTarget Id="Microsoft.VisualStudio.Code"'), 'Missing VS Code target.');
+  assert.ok(xml.includes('extension/assets/icon.png'), 'Missing icon declaration.');
   assert.ok(xml.includes('extension/LICENSE.txt'), 'Missing license declaration.');
   assert.match(entries.get('[Content_Types].xml').toString('utf8'), /<Types\b/);
 }
