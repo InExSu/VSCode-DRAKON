@@ -25,10 +25,12 @@ DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sendin
 - Preview updates when an agent modifies the source file; the ordinary text editor remains available (**Reopen Editor With… → Text Editor**).
 - Zoom, scrolling, drag to pan, go to diagram start, and readable JSON/graph errors.
 
-## Installation on macOS
+## Installation in VS Code
 
-1. Download the VSIX (if supplied in a ZIP, extract it in Finder).
-2. In VS Code open Extensions (⌘⇧X) → the “…” menu → **Install from VSIX…**, and select the `.vsix` file.
+The extension uses standard VS Code APIs and requires no Windows-, Linux- or macOS-specific components.
+
+1. Download the VSIX (if supplied in a ZIP, extract the archive).
+2. In VS Code open Extensions → the “…” menu → **Install from VSIX…**, and select the `.vsix` file.
 3. Open a `.drakon` or `.drakon.json` file. If it opens as text, right-click its tab → **Reopen Editor With… → DRAKON Preview**. **Text Editor** remains available in the same menu, and **Configure default editor** can change the default association.
 
 No terminal is needed to install or view the diagrams. Internet access is not required after installation. The preview refreshes when an external editor or agent saves the file; an unsaved text buffer takes precedence over disk contents. A broken or deleted file produces an error, and preview resumes when the diagram is restored. The source file is never written by this extension.
@@ -85,6 +87,6 @@ Seven native test diagrams are pinned to `claude-skills` commit 0d97da0d754fa21b
 - 32/32 Node tests: format validation and a VS Code host adapter.
 - 6/6 packaging tests: the clean VSIX is accepted; unexpected files, a missing license, changed runtime, a misleading manifest version and a changed icon are rejected.
 - 20/20 browser scenarios: actual DrakonWidget and Webview HTML/CSP, with only the VS Code host simulated. Zero external requests, zero page errors.
-- On 26 December 2026 the owner confirmed that installed version 0.1.0 works in their VS Code/macOS. This is user confirmation, not a complete automated desktop E2E test. To check manually, install the VSIX in a test environment, open a diagram from `tests/fixtures` and save a change with an external text editor. The preview should refresh.
+- On 26 December 2026 the owner confirmed that installed version 0.1.0 works in their VS Code/macOS. This is user confirmation, not a complete automated desktop E2E test. Desktop VS Code on Windows and Linux has not been tested separately. To check manually, install the VSIX in a test environment, open a diagram from `tests/fixtures` and save a change with an external text editor. The preview should refresh.
 
 For an alternative Chromium installation, set `PLAYWRIGHT_MODULE` (path to Playwright when not installed in the current Node environment) and `CHROME_BIN` (external Chromium). The browser test intercepts every request and returns just four local resources; all other requests are blocked and treated as errors.
