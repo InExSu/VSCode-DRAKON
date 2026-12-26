@@ -52,6 +52,8 @@ jobs:
         run: npm run package
       - name: Package regression tests
         run: npm run test:package
+      - name: Actual VS Code desktop (isolated profile)
+        run: xvfb-run -a npm run test:desktop
       - name: Record verified checksum
         id: digest
         env:

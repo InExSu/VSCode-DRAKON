@@ -36,6 +36,8 @@ jobs:
         run: npm run package
       - name: Package regression tests
         run: npm run test:package
+      - name: Actual VS Code desktop (isolated profile)
+        run: xvfb-run -a npm run test:desktop
       - name: Store verified package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

@@ -52,13 +52,15 @@
     "test:browser": "node tests/browser.cjs",
     "package": "node scripts/package.cjs",
     "verify:vsix": "node scripts/verify-vsix.cjs",
-    "test:package": "node --test tests/package.test.cjs"
+    "test:package": "node --test tests/package.test.cjs",
+    "test:desktop": "node tests/vscode/run.cjs"
   },
-  "dependencies": {},
   "devDependencies": {
+    "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.1.1",
     "playwright": "1.62.1",
     "yauzl": "3.4.0"
   },
-  "icon": "assets/icon.png"
+  "icon": "assets/icon.png",
+  "dependencies": {}
 }
