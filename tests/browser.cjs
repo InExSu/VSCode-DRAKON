@@ -1,0 +1,141 @@
+'use strict';
+// Real Chromium + exact extension Webview markup, local resource routing.
+// VS Code host API is simulated; the editor and native host aren't installed.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {parseDiagram} = require('../src/diagram');
+const {makeHtml}=require('../src/html');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root=path.resolve(__dirname,'..');
+const fixture=f=>fs.readFileSync(path.join(__dirname,'fixtures',f+'.drakon'),'utf8');
+const ORIGIN='https://drakon-preview.invalid';
+const cspSource="'self'";
+const html=makeHtml({asWebviewUri:f=>f,cspSource}, ORIGIN+'/media','drakon-local-browser-test',(p,f)=>p+'/'+f);
+const heads=['minimal','choice-and-loop','silhouette','select','parallel-and-timer','Orders'];
+async function run(){
+  const browser=await chromium.launch({
+    executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--no-sandbox']
+  });
+  const page=await browser.newPage({viewport:{width:1360,height:900}});
+  const unexpected=[],requested=[],errors=[],violations=[];
+  let checks=0;
+  const checked=(label)=>{checks++;console.log('OK',label);};
+  try {
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if(m.type()==='error') violations.push(m.text());});
+    await page.route('**/*',async route=>{
+      const url=route.request().url();requested.push(url);
+      if (url===ORIGIN+'/') return route.fulfill({contentType:'text/html',body:html});
+      const files={
+        '/media/vendor/drakonwidget.js':'media/vendor/drakonwidget.js',
+        '/media/preview.js':'media/preview.js',
+        '/media/preview.css':'media/preview.css'
+      };
+      const p=url.startsWith(ORIGIN)?files[url.slice(ORIGIN.length)]:null;
+      if (p) return route.fulfill({contentType:p.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,p))});
+      unexpected.push(url);return route.abort();
+    });
+    await page.addInitScript(()=>{
+      window.hostMessages=[];
+      window.renderedTexts=[];
+      window.acquireVsCodeApi=()=>({postMessage:m=>window.hostMessages.push(m)});
+      const orig=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(s,...args){window.renderedTexts.push(String(s));return orig.call(this,s,...args);};
+      const stroke=CanvasRenderingContext2D.prototype.strokeText;
+      CanvasRenderingContext2D.prototype.strokeText=function(s,...args){window.renderedTexts.push(String(s));return stroke.call(this,s,...args);};
+      window.addEventListener('securitypolicyviolation',event=>{
+        (window.cspViolations??=[]).push(event.violatedDirective+' '+event.blockedURI);
+      });
+    });
+    await page.goto(ORIGIN+'/');
+    await page.waitForFunction(()=>window.hostMessages.some(m=>m.type==='ready'));
+    checked('Webview boots, sends ready');
+    let rev=0;
+    const send = doc=>page.evaluate(value=>window.postMessage(value,'*'),doc);
+    async function show(name,data,expectText){
+      const diagram=parseDiagram(data);
+      await page.evaluate(()=>window.renderedTexts=[]);
+      await send({type:'document',revision:++rev,diagram});
+      await page.waitForFunction(({name,count})=>document.getElementById('title').textContent===name &&
+        document.getElementById('status').textContent===count+' иконок' &&
+        document.getElementById('message').hidden,{name:diagram.name,count:Object.keys(diagram.items).length});
+      await page.waitForFunction(()=>document.querySelector('#area canvas') &&
+        window.renderedTexts.length>0);
+      const texts=await page.evaluate(()=>window.renderedTexts.join(' '));
+      assert.match(texts,/[А-Яа-я]/u);
+      if(expectText) assert.ok(texts.includes(expectText),JSON.stringify(texts.slice(0,250)));
+      const canvas=await page.locator('#area canvas').first().evaluate(c=>({w:c.width,h:c.height,pixels:c.toDataURL().length}));
+      assert.ok(canvas.w>800&&canvas.h>600&&canvas.pixels>10_000);
+      checked('Native '+name+' — visible canvas and Russian labels');
+    }
+    for(const f of heads) await show(f,fixture(f));
+    const before=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
+    await page.getByRole('button',{name:'Увеличить'}).click();
+    await page.waitForFunction(()=>document.querySelector('#reset').textContent==='125%');
+    await page.waitForTimeout(150);
+    const bigger=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());assert.notEqual(before,bigger);
+    checked('Zoom button updates scale and canvas');
+    await page.locator('#reset').click();
+    await page.waitForFunction(()=>document.querySelector('#reset').textContent==='100%');
+    await page.waitForTimeout(150);
+    const panBefore=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
+    await page.mouse.move(800,400);await page.mouse.wheel(0,600);
+    await page.waitForTimeout(200);
+    const panAfter=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
+    assert.notEqual(panBefore,panAfter);
+    checked('Wheel pans long diagram');
+    await page.locator('#home').click();
+    await page.waitForTimeout(200);
+    const home=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
+    assert.notEqual(home,panAfter);
+    checked('Home resets viewport');
+    await page.mouse.move(900,500); await page.mouse.down(); await page.mouse.move(900,260,{steps:8}); await page.mouse.up();
+    await page.waitForTimeout(200);
+    const drag=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
+    assert.notEqual(home,drag); checked('Drag pans in read-only mode');
+    const compatible=JSON.parse(fixture('minimal'));delete compatible.type;delete compatible.items['2'];compatible.name='Совместимый JSON';
+    await show('compatible-widget-json',JSON.stringify(compatible));
+    const modified=JSON.parse(fixture('minimal'));modified.name='Агент сохранил новую схему';
+    modified.items['2'].content=modified.name;modified.items['4'].content='Новый шаг';
+    await show('external-update',JSON.stringify(modified),'Новый шаг');
+    const older=parseDiagram(fixture('minimal'));
+    await send({type:'document',revision:rev-1,diagram:older});
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#title').textContent(),modified.name);
+    checked('Stale update ignored');
+    await send({type:'document',revision:++rev,error:'Некорректный JSON'});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ошибка');
+    assert.equal(await page.locator('#area canvas').count(),0);
+    assert.match(await page.locator('#message').textContent(),/Некорректный JSON/);
+    assert.ok(await page.getByRole('button',{name:'Увеличить'}).isDisabled());
+    checked('Readable error instead of stale canvas');
+    await show('error-recovery',fixture('minimal'));
+    const attack=JSON.parse(fixture('minimal'));attack.name='Проверка безопасности';attack.items['2'].content=attack.name;
+    attack.items['4'].content='<script>alert(1)</script> <img src="https://example.invalid/pixel" onerror="window.pwned=1">';
+    attack.items['4'].style='{"background":"url(https://example.invalid/pixel)"}';
+    attack.items['4'].link='javascript:window.pwned=1';
+    await show('plain-text payload',JSON.stringify(attack),'<script>');
+    assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('a').count(),0);
+    assert.equal(await page.evaluate(()=>window.pwned),undefined);
+    assert.deepEqual(unexpected,[]);
+    assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);
+    assert.deepEqual(await page.evaluate(()=>window.hostMessages),[{type:'ready'}]);
+    checked('No navigation, execution, extra host messages or outbound requests');
+    await page.setViewportSize({width:800,height:650});
+    await page.waitForFunction(()=>document.querySelector('#area canvas').width<=800);
+    await page.waitForTimeout(100);
+    assert.ok(await page.locator('#message').isHidden());
+    checked('Resize rerenders');
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(violations,[]);
+    console.log('RESULT',checks+' browser scenarios passed; errors=0; external requests=0; assets='+new Set(requested).size);
+    if(process.env.PREVIEW_SCREENSHOT) {
+      await page.setViewportSize({width:1360,height:900});
+      await page.waitForFunction(()=>document.querySelector('#area canvas').width>1100);
+      await show('screenshot-warehouse',fixture('Orders'));
+      await page.screenshot({path:process.env.PREVIEW_SCREENSHOT});
+    }
+  } finally {await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

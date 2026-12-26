@@ -1,0 +1,94 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const {setTimeout:sleep} = require('node:timers/promises');
+const source=fs.readFileSync(path.join(__dirname,'fixtures','minimal.drakon'),'utf8');
+function uri(name) {return {scheme:'file',toString:()=>name};}
+function signal() {
+  const handlers=new Set();
+  return Object.assign(handler=>{handlers.add(handler);return {dispose(){handlers.delete(handler);}};},
+    {fire(value){for(const h of handlers)h(value);},get size(){return handlers.size;}});
+}
+function harness() {
+  const events={message:signal(),document:signal(),create:signal(),change:signal(),delete:signal(),dispose:signal()};
+  const messages=[];const file=uri('/test/scheme.drakon');let disk=source, buffer=source, failRead=false, delayRead=0;
+  let providerEntry,watcherDisposed=false,writes=0;
+  const workspace={
+    onDidChangeTextDocument:events.document,
+    fs:{
+      stat:async()=>{if(failRead)throw Error('Файл отсутствует');return {size:Buffer.byteLength(disk)};},
+      readFile:async()=>{const snapshot=disk;await sleep(delayRead);return Buffer.from(snapshot,'utf8');},
+      writeFile(){writes++;throw Error('unexpected write');}
+    },
+    createFileSystemWatcher:()=>({onDidCreate:events.create,onDidChange:events.change,
+      onDidDelete:events.delete,dispose(){watcherDisposed=true;}})
+  };
+  const fake={workspace,Uri:{joinPath:(u,...xs)=>uri(u.toString()+'/'+xs.join('/'))},
+    RelativePattern:class{constructor(base,pattern){this.base=base;this.pattern=pattern;}},
+    window:{registerCustomEditorProvider:(name,provider,options)=>{providerEntry={name,provider,options};return {dispose(){}};}}};
+  const original=Module._load;
+  let extension;
+  try {Module._load=function(id,...args){if(id==='vscode')return fake;return original.call(this,id,...args);};extension=require('../src/extension');}
+  finally{Module._load=original; delete require.cache[require.resolve('../src/extension')];}
+  const document={uri:file,isDirty:false,getText:()=>buffer};
+  const panel={webview:{asWebviewUri:u=>u,cspSource:'https://local.invalid',
+    onDidReceiveMessage:events.message,postMessage:async m=>{messages.push(m);return true;}},
+    onDidDispose:events.dispose};
+  const context={extensionUri:uri('/extension'),subscriptions:[]};
+  extension.activate(context);
+  providerEntry.provider.resolveCustomTextEditor(document,panel);
+  return {events,panel,document,messages,providerEntry,file,
+    get writes(){return writes;},get watcherDisposed(){return watcherDisposed;},
+    disk(value){disk=value;},buffer(value){buffer=value;},
+    readFail(value){failRead=value;},delay(value){delayRead=value;}};
+}
+const renamed=name=>JSON.stringify({...JSON.parse(source),name});
+test('custom editor is registered; CSP and local-only resources',()=>{
+  const h=harness();
+  assert.equal(h.providerEntry.name,'inexsu.drakonPreview');
+  assert.equal(h.providerEntry.options.supportsMultipleEditorsPerDocument,true);
+  assert.equal(h.panel.webview.options.enableCommandUris,false);
+  assert.equal(h.panel.webview.options.localResourceRoots.length,1);
+  assert.match(h.panel.webview.html,/default-src 'none'/);
+  assert.match(h.panel.webview.html,/connect-src 'none'/);
+  assert.match(h.panel.webview.html,/script-src 'nonce-[^']+'/);
+  assert.ok(!h.panel.webview.html.includes('unsafe-eval'));
+  h.events.dispose.fire();
+});
+test('initial handshake previews current text; malicious webview message cannot write',async()=>{
+  const h=harness();h.events.message.fire({type:'write',contents:'BAD'});
+  assert.equal(h.messages.length,0);h.events.message.fire({type:'ready'});await sleep(150);
+  assert.equal(h.messages.at(-1).diagram.name,'Минимум');assert.equal(h.writes,0);
+  h.events.dispose.fire();
+});
+test('external atomic recreation renders disk content and preserves dirty buffer',async()=>{
+  const h=harness();h.events.message.fire({type:'ready'});await sleep(150);
+  h.disk(renamed('Агент обновил'));h.events.create.fire(h.file);await sleep(150);
+  assert.equal(h.messages.at(-1).diagram.name,'Агент обновил');
+  h.document.isDirty=true;h.buffer(renamed('Редактор'));h.events.document.fire({document:h.document});
+  h.disk(renamed('Диск'));h.events.change.fire(h.file);await sleep(150);
+  assert.equal(h.messages.at(-1).diagram.name,'Редактор');assert.equal(h.writes,0);
+  h.events.dispose.fire();
+});
+test('broken document and deleted file produce errors; valid restoration recovers',async()=>{
+  const h=harness();h.buffer('{broken');h.events.message.fire({type:'ready'});await sleep(150);
+  assert.match(h.messages.at(-1).error,/JSON/);
+  h.readFail(true);h.events.delete.fire(h.file);await sleep(150);
+  assert.match(h.messages.at(-1).error,/не удалось прочитать/i);
+  h.readFail(false);h.disk(renamed('Восстановлено'));h.events.create.fire(h.file);await sleep(150);
+  assert.equal(h.messages.at(-1).diagram.name,'Восстановлено');
+  h.events.dispose.fire();
+});
+test('an old async disk read cannot replace a newer editor revision; dispose unsubscribes',async()=>{
+  const h=harness();h.events.message.fire({type:'ready'});await sleep(150);
+  h.delay(300);h.disk(renamed('Устаревшее'));h.events.change.fire(h.file);await sleep(120);
+  h.document.isDirty=true;h.buffer(renamed('Свежая схема'));h.events.document.fire({document:h.document});
+  await sleep(480);assert.equal(h.messages.at(-1).diagram.name,'Свежая схема');
+  assert.ok(!h.messages.some(m=>m.diagram?.name==='Устаревшее'));
+  h.events.dispose.fire();assert.equal(h.events.change.size,0);assert.equal(h.events.document.size,0);
+  assert.equal(h.watcherDisposed,true);
+  const n=h.messages.length;h.events.document.fire({document:h.document});await sleep(150);assert.equal(h.messages.length,n);
+});

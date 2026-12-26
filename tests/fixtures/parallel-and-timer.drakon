@@ -1,0 +1,75 @@
+{
+    "type": "drakon",
+    "items": {
+        "1": {
+            "type": "end",
+            "style": ""
+        },
+        "2": {
+            "type": "header",
+            "style": "",
+            "content": "Параллельное согласование"
+        },
+        "3": {
+            "type": "pause",
+            "style": "",
+            "content": "Пауза перед завершением",
+            "one": "1"
+        },
+        "4": {
+            "type": "action",
+            "style": "",
+            "content": "Собрать итог",
+            "one": "3"
+        },
+        "5": {
+            "type": "parend",
+            "style": "",
+            "one": "4"
+        },
+        "6": {
+            "type": "action",
+            "style": "",
+            "content": "Согласовать с юристом",
+            "one": "5"
+        },
+        "7": {
+            "type": "action",
+            "style": "",
+            "content": "Согласовать с бухгалтерией",
+            "one": "5"
+        },
+        "8": {
+            "type": "parbegin",
+            "style": "",
+            "one": "7"
+        },
+        "9": {
+            "type": "parbegin",
+            "style": "",
+            "one": "6",
+            "content": "Параллельно",
+            "two": "8"
+        },
+        "10": {
+            "type": "timer",
+            "style": "",
+            "content": "Ждать ответа 30 секунд",
+            "one": "9"
+        },
+        "11": {
+            "type": "action",
+            "style": "",
+            "content": "Отправить запрос на согласование",
+            "one": "10"
+        },
+        "12": {
+            "type": "branch",
+            "style": "",
+            "branchId": 0,
+            "one": "11"
+        }
+    },
+    "style": "",
+    "name": "Параллельное согласование"
+}

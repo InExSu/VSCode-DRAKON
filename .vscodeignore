@@ -5,3 +5,5 @@ scripts/**
 *.vsix
 test-results/**
 .vscode-test/**
+
+.gitignore

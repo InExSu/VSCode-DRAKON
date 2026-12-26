@@ -1,0 +1,58 @@
+{
+    "type": "drakon",
+    "items": {
+        "1": {
+            "type": "end",
+            "style": ""
+        },
+        "2": {
+            "type": "header",
+            "content": "Выбор и цикл",
+            "style": ""
+        },
+        "4": {
+            "type": "branch",
+            "branchId": 0,
+            "one": "10",
+            "style": ""
+        },
+        "10": {
+            "type": "action",
+            "content": "Размяться",
+            "one": "20",
+            "style": ""
+        },
+        "20": {
+            "type": "loopbegin",
+            "content": "Повторить 10 раз",
+            "one": "30",
+            "style": ""
+        },
+        "30": {
+            "type": "action",
+            "content": "Поднять вес",
+            "one": "40",
+            "style": ""
+        },
+        "40": {
+            "type": "action",
+            "content": "Отдохнуть",
+            "one": "50",
+            "style": ""
+        },
+        "50": {
+            "type": "question",
+            "flag1": 1,
+            "content": "Устал?",
+            "one": "60",
+            "two": "60",
+            "style": ""
+        },
+        "60": {
+            "type": "loopend",
+            "one": "1",
+            "style": ""
+        }
+    },
+    "style": ""
+}

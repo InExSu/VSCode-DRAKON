@@ -25,8 +25,8 @@ class DrakonPreviewProvider {
       let diagram;
       try { if (!error) diagram = parseDiagram(text); }
       catch (e) { error = e.message; }
-      webview.postMessage(error ? {type:'document',revision:version,error}
-        : {type:'document',revision:version,diagram});
+      void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error}
+        : {type:'document',revision:version,diagram})).catch(()=>{});
     };
     const refresh = (disk=false) => {
       if (disposed || !ready) return;

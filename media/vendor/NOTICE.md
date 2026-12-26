@@ -5,3 +5,5 @@ Source: https://github.com/stepan-mitkin/drakonwidget/tree/daccd7412a80af25100fd
 File: libs/drakonwidget.js, exact copy, no modifications.
 License: Unlicense (see UNLICENSE).
 No CDN or network is used.
+
+SHA-256: `73ddeaa3759362bed5148767a4b2132594b380ce4401c854e8037e4a6663d2b7`.
