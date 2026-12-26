@@ -1,0 +1,25 @@
+{
+  "name": "vscode-drakon",
+  "displayName": "DRAKON Preview",
+  "description": "Локальный просмотр схем ДРАКОН / DrakonHub",
+  "version": "0.1.0",
+  "publisher": "InExSu",
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Visualization"],
+  "keywords": ["DRAKON", "DrakonHub", "flowchart", "visualization"],
+  "repository": { "type": "git", "url": "https://github.com/InExSu/VSCode-DRAKON.git" },
+  "main": "./src/extension.js",
+  "activationEvents": ["onCustomEditor:inexsu.drakonPreview"],
+  "contributes": {
+    "customEditors": [{
+      "viewType": "inexsu.drakonPreview",
+      "displayName": "DRAKON Preview",
+      "selector": [{"filenamePattern": "*.drakon"}, {"filenamePattern": "*.drakon.json"}],
+      "priority": "default"
+    }]
+  },
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
+  "scripts": {"test": "node --test tests/*.test.js", "test:browser": "node tests/browser.cjs", "package": "python3 scripts/package_vsix.py"},
+  "dependencies": {}
+}
