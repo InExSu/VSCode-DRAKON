@@ -24,7 +24,7 @@
       for (const type of types) icons[type]={iconBack,iconBorder,internalLine:iconBorder,color:p.color};
     }
     const {background,iconBack,iconBorder,color,backText,lineColor}=p;
-    return {background,iconBack,iconBorder,color,backText,lineColor,lineWidth:1,icons};
+    return {background,iconBack,iconBorder,color,backText,lines:lineColor,internalLine:lineColor,lineWidth:1,icons};
   }
   function effectiveTheme() {
     if(themeMode!=='auto')return themeMode;
