@@ -7,6 +7,8 @@
 
 [Русский](README.md) · **English**
 
+**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Release 0.1.1 VSIX](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.1.1/vscode-drakon-0.1.1.vsix)**
+
 **[Download DRAKON Preview 0.1.1 (.vsix)](https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/downloads/vscode-drakon-0.1.1.vsix)**
 
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
@@ -42,6 +44,14 @@ Source workflow: `drakonhub` in [InExSu/claude-skills](https://github.com/InExSu
 - [DrakonHub](https://drakonhub.com/) — a cross-platform diagram and map editor for desktop, mobile and web browsers.
 
 DRAKON Preview is an independent extension for viewing native diagrams locally. It is not an official DrakonHub extension and does not replace the editor.
+
+## Publishing a new version
+
+1. Bump the version in `package.json` and `package-lock.json`, update the documentation, test and merge a regular PR.
+2. In a separate commit on `main`, add only a new file named `.github/release-requests/vX.Y.Z.json` containing `{"version":"X.Y.Z"}`. This is an explicit release request; ordinary project updates do not publish releases.
+3. Actions builds the VSIX from the exact request SHA and runs tests and package verification. After success, a separate least-privilege job creates the tag and draft release, compares the downloaded files, and publishes it. Existing tags or releases are never overwritten. If a partial failure leaves a tag or draft, inspect it first; do not automatically delete it.
+
+Publication runs on GitHub without personal tokens or Marketplace. The repository file link at the top remains a fallback. Update the version-specific VSIX link when releasing a new version.
 
 ## Development and packaging
 

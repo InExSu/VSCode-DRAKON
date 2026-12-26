@@ -1,0 +1,123 @@
+name: Publish verified VSIX
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/release-requests/*.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-vsix
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.request.outputs.version }}
+      digest: ${{ steps.digest.outputs.digest }}
+    steps:
+      - name: Checkout exact request commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node.js 24
+        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate intentional release request
+        id: request
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version="$(node scripts/check-release-request.cjs)"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Install locked development dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Node tests
+        run: npm test
+      - name: Install Playwright Chromium
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run test:browser
+      - name: Build and verify VSIX
+        run: npm run package
+      - name: Package regression tests
+        run: npm run test:package
+      - name: Record verified checksum
+        id: digest
+        env:
+          VERSION: ${{ steps.request.outputs.version }}
+        run: |
+          set -euo pipefail
+          file="vscode-drakon-$VERSION.vsix"
+          cd dist
+          sha256sum -c "$file.sha256"
+          digest=$(sha256sum "$file" | cut -d' ' -f1)
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+      - name: Store exact package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-vsix
+          path: |
+            dist/*.vsix
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-vsix
+          path: verified
+      - name: Create and verify release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'InExSu/VSCode-DRAKON'
+          test "$GITHUB_REF" = 'refs/heads/main'
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          tag="v$VERSION"
+          file="vscode-drakon-$VERSION.vsix"
+          cd verified
+          test "$(find . -type f | wc -l)" -eq 2
+          test "$(cat "$file.sha256")" = "$DIGEST  $file"
+          sha256sum -c "$file.sha256"
+          # An API failure aborts; an existing tag or release is not overwritten.
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$tags"; then echo "Tag already exists"; exit 1; fi
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$releases"; then echo "Release already exists"; exit 1; fi
+
+          # Create an exact lightweight tag first; a conflict must fail, never force-update.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')
+          test "$tag_sha" = "$GITHUB_SHA"
+          gh release create "$tag" "$file" "$file.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "DRAKON Preview $VERSION" --notes "$(printf '%s\n\n%s\n' 'Проверенная VSIX-сборка для локального просмотра ДРАКОН-схем. Установите через Install from VSIX… (VS Code).' "Verified VSIX for local DRAKON diagram preview. Install via Install from VSIX… in VS Code. SHA-256: $DIGEST")"
+          mkdir -p roundtrip
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --pattern "$file.sha256" --dir roundtrip
+          cmp "$file" "roundtrip/$file"
+          cmp "$file.sha256" "roundtrip/$file.sha256"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,url,assets
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$GITHUB_SHA"
