@@ -49,7 +49,10 @@ async function execute(op,value){
       const r=await canvas.boundingBox();await page.mouse.click(r.x+p.x*r.width,r.y+p.y*r.height);return true;
     }
     case 'hierarchyCount':return frame.locator('.hierarchy-canvas canvas').count();
-    case 'hierarchyButton':await frame.getByRole('button',{name:value,exact:true}).click();return true;
+    // A VS Code 1.85 notification toast can obscure the lower editor.
+    // Exercise real keyboard activation of the accessible disclosure, not a
+    // forced click. The native insertion itself still uses physical mouse.
+    case 'hierarchyButton':await frame.getByRole('button',{name:value,exact:true}).press('Enter');return true;
     case 'hierarchyText':return frame.locator('#hierarchy').textContent();
     case 'sourceVisible':return frame.locator('#source-text').isVisible();
     case 'source':return frame.locator('#source-text').textContent();
