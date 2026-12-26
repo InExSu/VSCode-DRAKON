@@ -39,10 +39,30 @@ async function run(){
     });
     await page.addInitScript(()=>{
       window.hostMessages=[];
-      window.renderedTexts=[];window.textPoints=[];
+      // In the hierarchy test, deliberately hold the root resize callback
+      // so the old paint and the new layout coexist before the next redraw.
+      const NativeResizeObserver=window.ResizeObserver;
+      window.ResizeObserver=class extends NativeResizeObserver {
+        constructor(cb){
+          super((entries,observer)=>{
+            if(window.delayRootResize&&entries.some(e=>e.target.id==='area')){
+              window.delayObserved=true;
+              setTimeout(()=>cb(entries,observer),250);
+            }else cb(entries,observer);
+          });
+        }
+      };
+      window.renderedTexts=[];window.canvasTextPoints=new WeakMap();
       window.acquireVsCodeApi=()=>({postMessage:m=>window.hostMessages.push(m)});
       const orig=CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText=function(s,...args){window.renderedTexts.push(String(s));const [x,y]=args;const pt=this.getTransform().transformPoint({x,y:y-5});window.textPoints.push({s:String(s),x:pt.x,y:pt.y,w:this.canvas.width,h:this.canvas.height,root:this.canvas.closest('#area')!==null});return orig.call(this,s,...args);};
+      CanvasRenderingContext2D.prototype.fillText=function(s,...args){
+        window.renderedTexts.push(String(s));
+        const [x,y]=args,pt=this.getTransform().transformPoint({x,y:y-5});
+        let points=window.canvasTextPoints.get(this.canvas);
+        if(!points){points=new Map();window.canvasTextPoints.set(this.canvas,points);}
+        points.set(String(s),{x:pt.x,y:pt.y,w:this.canvas.width,h:this.canvas.height});
+        return orig.call(this,s,...args);
+      };
       const stroke=CanvasRenderingContext2D.prototype.strokeText;
       CanvasRenderingContext2D.prototype.strokeText=function(s,...args){window.renderedTexts.push(String(s));return stroke.call(this,s,...args);};
       window.addEventListener('securitypolicyviolation',event=>{
@@ -140,13 +160,35 @@ async function run(){
     const rootPath=path.join(__dirname,'fixtures/hierarchy/order.drakon');
     const hierarchySource=fs.readFileSync(rootPath,'utf8'),hierarchyDiagram=parseDiagram(hierarchySource);
     const hierarchy=await resolveHierarchy(rootPath,hierarchyDiagram);
-    await page.evaluate(()=>window.textPoints=[]);
+    await page.evaluate(()=>{window.canvasTextPoints=new WeakMap();window.insertionSnapshot=null;window.delayObserved=false;window.delayRootResize=true;});
     await send({type:'document',revision:++rev,diagram:hierarchyDiagram,hierarchy,sourceText:hierarchySource});
     await page.waitForFunction(()=>document.querySelector('#hierarchy .hierarchy-disclosure'));
-    await page.waitForFunction(()=>window.textPoints.some(p=>p.s==='fulfillment'&&p.root));
-    const point=await page.evaluate(()=>window.textPoints.filter(p=>p.s==='fulfillment'&&p.root).at(-1));
-    const rect=await page.locator('#area canvas').first().boundingBox();
-    await page.mouse.click(rect.x+point.x*rect.width/point.w,rect.y+point.y*rect.height/point.h);
+    // Switching to hierarchy shrinks #area, then ResizeObserver replaces its
+    // canvas. Never combine a paint from the old canvas with the new bounds.
+    // Poll on animation frames until the actual painted canvas, area and point
+    // agree and the same snapshot has survived two subsequent frames.
+    const handle=await page.waitForFunction(()=>{
+      const area=document.querySelector('#area'),canvas=area?.querySelector('canvas');
+      const p=canvas&&window.canvasTextPoints.get(canvas)?.get('fulfillment');
+      if(!p){window.insertionSnapshot=null;return false;}
+      const r=canvas.getBoundingClientRect(),a=area.getBoundingClientRect();
+      if(p.w!==canvas.width||p.h!==canvas.height||!r.width||!r.height||
+          Math.abs(r.width-Math.floor(a.width))>1||Math.abs(r.height-Math.floor(a.height))>1){
+        window.insertionSnapshot=null;return false;
+      }
+      const x=r.x+p.x*r.width/p.w,y=r.y+p.y*r.height/p.h;
+      if(x<r.left||x>=r.right||y<r.top||y>=r.bottom){window.insertionSnapshot=null;return false;}
+      const key=JSON.stringify([r.x,r.y,r.width,r.height,a.x,a.y,a.width,a.height,p.x,p.y,p.w,p.h]);
+      const prior=window.insertionSnapshot;
+      const stable=prior?.canvas===canvas&&prior.key===key?prior.stable+1:0;
+      window.insertionSnapshot={canvas,key,stable};
+      return stable>=2?{x,y}:false;
+    },undefined,{polling:'raf'});
+    const point=await handle.jsonValue();
+    await handle.dispose();
+    assert.ok(await page.evaluate(()=>window.delayObserved),'root ResizeObserver delay exercised');
+    await page.evaluate(()=>{window.delayRootResize=false;});
+    await page.mouse.click(point.x,point.y);
     await page.waitForFunction(()=>document.querySelector('.hierarchy-disclosure').getAttribute('aria-expanded')==='true');
     await page.waitForFunction(()=>document.querySelector('.hierarchy-canvas canvas'));
     await page.getByRole('button',{name:'+ stock · stock',exact:true}).click();
