@@ -20,6 +20,8 @@ jobs:
     outputs:
       version: ${{ steps.request.outputs.version }}
       digest: ${{ steps.digest.outputs.digest }}
+      size: ${{ steps.digest.outputs.size }}
+      marketplace: ${{ steps.request.outputs.marketplace }}
     steps:
       - name: Checkout exact request commit
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -38,8 +40,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          version="$(node scripts/check-release-request.cjs)"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          node scripts/check-release-request.cjs >> "$GITHUB_OUTPUT"
       - name: Install locked development dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Node tests
@@ -69,6 +70,7 @@ jobs:
           sha256sum -c "$file.sha256"
           digest=$(sha256sum "$file" | cut -d' ' -f1)
           printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'size=%s\n' "$(stat -c %s "$file")" >> "$GITHUB_OUTPUT"
       - name: Store exact package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -127,3 +129,59 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,url,assets
           test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$GITHUB_SHA"
+  publish_marketplace:
+    needs: [build, publish]
+    if: ${{ success() && needs.build.outputs.marketplace == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'InExSu/VSCode-DRAKON' && github.actor == 'InExSu' && github.triggering_actor == 'InExSu' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+      SIZE: ${{ needs.build.outputs.size }}
+      MARKETPLACE: ${{ needs.build.outputs.marketplace }}
+    steps:
+      - name: Checkout exact tested release request
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Node.js 24
+        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify exact published GitHub assets, not a rebuilt package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          file=$(node scripts/check-marketplace-release.cjs --context)
+          tag="v$VERSION"
+          release_dir="$RUNNER_TEMP/marketplace-package"
+          mkdir "$release_dir"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$RUNNER_TEMP/marketplace-tag.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/marketplace-release.json"
+          test "$(node scripts/check-marketplace-release.cjs "$RUNNER_TEMP/marketplace-tag.json" "$RUNNER_TEMP/marketplace-release.json")" = "$file"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --pattern "$file.sha256" --dir "$release_dir"
+          test "$(find "$release_dir" -type f | wc -l)" -eq 2
+          test "$(stat -c %s "$release_dir/$file")" = "$SIZE"
+          test "$(cat "$release_dir/$file.sha256")" = "$DIGEST  $file"
+          (cd "$release_dir" && sha256sum -c "$file.sha256")
+      - name: Install locked tooling without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify package and publish using Trusted Publishing
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          file=$(node scripts/check-marketplace-release.cjs --context)
+          package="$RUNNER_TEMP/marketplace-package/$file"
+          test "$(stat -c %s "$package")" = "$SIZE"
+          test "$(sha256sum "$package" | cut -d' ' -f1)" = "$DIGEST"
+          node scripts/verify-vsix.cjs "$package"
+          test "$(node node_modules/@vscode/vsce/vsce --version)" = '4.1.1'
+          unset VSCE_PAT
+          node node_modules/@vscode/vsce/vsce publish --oidc --packagePath "$package"

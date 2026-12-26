@@ -62,7 +62,15 @@ DRAKON Preview is an independent extension for viewing native diagrams locally. 
 2. In a separate commit on `main`, add only a new file named `.github/release-requests/vX.Y.Z.json` containing `{"version":"X.Y.Z"}`. This is an explicit release request; ordinary project updates do not publish releases.
 3. Actions builds the VSIX from the exact request SHA and runs tests and package verification. After success, a separate least-privilege job creates the tag and draft release, compares the downloaded files, and publishes it. Existing tags or releases are never overwritten. If a partial failure leaves a tag or draft, inspect it first; do not automatically delete it.
 
-Publication runs on GitHub without personal tokens or Marketplace. Update the version-specific VSIX link when releasing a new version.
+Releases are published on GitHub without personal tokens. A request containing only the version remains GitHub-only. Update the version-specific VSIX link when releasing a new version.
+
+### Optional publishing to VS Code Marketplace
+
+Trusted Publishing is a separate, explicitly authorized release step. In the `InExSu` publisher management page, create a policy following the [official VS Code instructions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#_publish-with-github-actions-and-trusted-publishing): Repository owner — `InExSu`; Repository — `VSCode-DRAKON`; Workflow — `release.yml`; Environment — empty (the workflow does not use a GitHub Environment). Choose a descriptive policy name.
+
+Only when the owner explicitly wants a new version published to Marketplace as well, add the single request file containing `{"version":"X.Y.Z","marketplace":true}`. Omit the flag or use `false` to retain GitHub-only behavior. The workflow checks main, the triggering owner, the manifest version, SHA and exact request structure. After both desktop checks and a successful GitHub Release, a separate job obtains a Marketplace OIDC credential valid for 15 minutes, checks the tag, published release, SHA-256 and contents of the downloaded VSIX and publishes that exact file with pinned vsce 4.1.1. No rebuild or PAT is used.
+
+If the Marketplace step fails, **do not rerun all jobs or delete the tag or release**. After correcting the policy, the owner can select **Re-run failed jobs** in Actions for the same run. The job downloads the already-verified GitHub Release without creating another tag. If Marketplace reports an existing version, first verify the listing; there is no automatic overwrite. If the retry is unavailable or the original release was GitHub-only, the owner can separately authorize manual upload of the same verified VSIX in the publisher management page; no new GitHub Release is required.
 
 ## Development and packaging
 
@@ -90,7 +98,7 @@ Four unchanged RU/EN diagrams from [drakon-flowcharts](https://github.com/240974
 
 Seven native test diagrams are pinned to `claude-skills` commit 0d97da0d754fa21be79702fad89ea134d70bc7f5. Tests include an order-processing algorithm with nested loops, a silhouette, parallel branches, and the new Dispatch diagram with nested parallel checks and a retry. They also check compatible JSON with `name` instead of `header`, recovery after invalid input, external file replacement (through the host adapter), and an unsaved text buffer.
 
-- 59/59 Node tests: format, host adapter, compatibility and release-request protection.
+- 100/100 Node tests: format, host adapter, compatibility, release-request protection and offline Marketplace checks.
 - 6/6 packaging tests: the clean VSIX is accepted; unexpected files, a missing license, changed runtime, a misleading manifest version and a changed icon are rejected.
 - 29/29 browser scenarios: actual DrakonWidget and Webview HTML/CSP, with only the VS Code host simulated. Zero external requests, zero page errors.
 - Actual desktop VS Code on Linux: both file associations, the real canvas, Diagram ↔ JSON, an external atomic file replacement, dirty-buffer priority, revert, and no writes by the viewer. CI and the release workflow test stable and the minimum version 1.85.0. In [CI 51932812745](https://github.com/InExSu/VSCode-DRAKON/actions/runs/51932812745), all five desktop scenarios passed in both 1.151.1 and 1.85.0 on Linux x64. Use `VSCODE_VERSION` to select a local test version (stable by default).
