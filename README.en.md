@@ -7,7 +7,7 @@
 
 [Русский](README.md) · **English**
 
-**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.1.1 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.1.1/vscode-drakon-0.1.1.vsix)**
+**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.2.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.2.0/vscode-drakon-0.2.0.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
@@ -20,14 +20,14 @@ DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sendin
 
 ## Features in version 0.2.0
 
-Version 0.2.0 is being prepared for release; the published 0.1.1 VSIX is linked above.
+Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) or use the version-specific VSIX above.
 
 - `*.drakon` and `*.drakon.json`: native DrakonHub JSON with `type: "drakon"` and an `items` dictionary. Compatible DrakonWidget JSON with `name` and `items` but no `type` is also recognized by its structure, not merely the file extension.
 - Native DrakonWidget 1.5.7 layout, including silhouettes, questions, loops, parallel branches and Russian text.
 - Preview updates when an agent modifies the source file; the ordinary text editor remains available (**Reopen Editor With… → Text Editor**).
 - Zoom, scrolling, drag to pan, go to diagram start, and readable JSON/graph errors.
 - **Diagram / JSON** controls switch between the diagram and the exact read-only source text, including when the JSON is invalid.
-- Semantic colors distinguish decisions, loops, calls and waits; light, dark and automatic themes follow the selected VS Code theme.
+- Semantic colors distinguish decisions, loops, calls and waits; light, dark and automatic themes follow the selected VS Code theme. Connecting lines are light on dark backgrounds and dark on light backgrounds, including high-contrast themes.
 - Description and hints (`description`, `hint`) are displayed as plain text. A reachable, named nonterminating branch with a pause in every cycle is displayed with a warning rather than a preview error.
 
 ## Installation in VS Code
