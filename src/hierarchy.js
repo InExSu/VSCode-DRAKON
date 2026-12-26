@@ -10,6 +10,7 @@ const MAX_FILES=64, MAX_TOTAL=4*1024*1024;
 // network URI, shell, code snippets or model expressions are evaluated.
 async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined){
   if(!rootPath||!Object.values(rootDiagram.items).some(n=>n.type==='insertion'))return undefined;
+  if(typeof constants.O_NOFOLLOW!=='number')return {error:'Безопасное раскрытие ссылок в этой ОС пока недоступно.'};
   const dir=await fs.realpath(path.dirname(rootPath));
   const root=path.basename(rootPath).replace(/\.drakon(?:\.json)?$/,'');
   if(!nameOK(root))return undefined;
@@ -42,7 +43,7 @@ async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined){
       !manifest.machines.every(nameOK)||new Set(manifest.machines).size!==manifest.machines.length||
       !manifest.machines.includes(manifest.root)||!manifest.machines.includes(root))
     return {error:'Неподдерживаемый hierarchy.json: ожидается формат 1 и список машин.'};
-  const allowed=new Set(manifest.machines), machines=Object.create(null);
+  const allowed=new Set(manifest.machines), machines=Object.create(null), failures=new Map();
   async function load(name,diagram){
     if(Object.hasOwn(machines,name))return;
     const entry={diagram,calls:Object.create(null)};machines[name]=entry;
@@ -58,9 +59,10 @@ async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined){
         entry.calls[id]={label,error:'Нет объявленной дочерней машины'};continue;
       }
       entry.calls[id]={label,machine:c.machine};
+      if(failures.has(c.machine)){entry.calls[id].error=failures.get(c.machine);continue;}
       if(!Object.hasOwn(machines,c.machine)){
         try{await load(c.machine,parseDiagram(await read(c.machine+'.drakon')));}
-        catch(e){entry.calls[id].error='Не удалось открыть '+c.machine+': '+e.message;}
+        catch(e){entry.calls[id].error='Не удалось открыть '+c.machine+': '+e.message;failures.set(c.machine,entry.calls[id].error);}
       }
     }
   }

@@ -102,7 +102,7 @@
           canvas.className='hierarchy-canvas';nested.className='hierarchy-nested';
           body.append(heading,canvas,nested);
           const childToggles=cards(nested,link.machine,[...ancestors,link.machine],p);
-          const childConfig={...config,theme:semanticTheme(effectiveTheme()),
+          const childConfig={...config,canSelect:true,theme:semanticTheme(effectiveTheme()),
             onZoomChanged(){},getCursorForItem(prim){return childToggles.has(String(prim?.id))?'pointer':'grab';},
             onItemClick(prim){childToggles.get(String(prim?.id))?.();}};
           try{
@@ -175,10 +175,13 @@
         if (doc.error) { errorView(doc.error); continue; }
         try {
           const initial = !widget;
+          const select=Boolean(doc.hierarchy?.machines);
+          const selectionChanged=config.canSelect!==select; config.canSelect=select;
           if (initial) {
             widget = createDrakonWidget();
             area.replaceChildren(widget.render(...measure(),config));
           }
+          if(!initial&&selectionChanged)area.replaceChildren(widget.render(...measure(),config));
           const {preview,...diagram}=doc.diagram;
           await widget.setDiagram('preview',diagram,noEdit,false);
           current = diagram;

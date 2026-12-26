@@ -135,6 +135,27 @@ async function run(){
     await ui.call('find','Другой формат');
     await until(()=>ui.call('hasCanvas'),'.drakon.json actual canvas');
     console.log('DESKTOP OK .drakon.json opens as actual preview');
+    const hierarchyDir=path.join(work,'hierarchy');
+    await fs.cp(path.join(ext.extensionPath,'tests/fixtures/hierarchy'),hierarchyDir,{recursive:true});
+    const hierarchyUri=vscode.Uri.file(path.join(hierarchyDir,'order.drakon'));
+    const originalHierarchy=await fs.readFile(hierarchyUri.fsPath,'utf8');
+    await vscode.commands.executeCommand('vscode.open',hierarchyUri);
+    await activePreview(hierarchyUri);
+    await ui.call('find','Управление заказом');
+    await until(async()=>String(await ui.call('hierarchyText')).includes('fulfillment'),'hierarchy native links');
+    await ui.call('clickInsertion');
+    await until(async()=>await ui.call('hierarchyCount')===1,'actual insertion click renders child');
+    await ui.call('hierarchyButton','+ stock · stock');
+    await ui.call('hierarchyButton','+ payment · payment');
+    await until(async()=>await ui.call('hierarchyCount')===3,'two nested branches open');
+    const stockPath=path.join(hierarchyDir,'stock.drakon'),stock=JSON.parse(await fs.readFile(stockPath,'utf8'));
+    stock.name='Обновлённый резерв';const temp=stockPath+'.tmp';
+    await fs.writeFile(temp,JSON.stringify(stock));await fs.rename(temp,stockPath);
+    await until(async()=>String(await ui.call('hierarchyText')).includes('Обновлённый резерв'),'child external update');
+    await ui.call('hierarchyButton','− fulfillment · fulfillment');
+    await until(async()=>await ui.call('hierarchyCount')===0,'collapse descendants');
+    assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
+    console.log('DESKTOP OK actual native insertion click, three nested canvases, external child refresh, collapse and no writes');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }
 }

@@ -30,6 +30,25 @@ Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/ite
 - Semantic colors distinguish decisions, loops, calls and waits; light, dark and automatic themes follow the selected VS Code theme. Connecting lines are light on dark backgrounds and dark on light backgrounds, including high-contrast themes.
 - Description and hints (`description`, `hint`) are displayed as plain text. A reachable, named nonterminating branch with a pause in every cycle is displayed with a warning rather than a preview error.
 
+## Hierarchy preview (next version, in development)
+
+Open a `.drakon` file from a native DrakonHub bundle containing
+`hierarchy.json` format 1, `<machine>.drakon` and `<machine>.model.json`
+siblings. Insertions resolve through the actual model's `calls`, without
+a hand-maintained tree or evaluating expressions. Click an insertion icon
+or its disclosure button below the diagram to expand the child inside
+the same editor; child insertions expand recursively. Multiple branches
+can remain open, and collapsing removes their descendants. Changes to
+child files refresh the view; JSON remains the exact open source, read-only.
+
+The first profile supports local hierarchy v1 bundles in one directory
+only: no symlinks, remote files or arbitrary paths; at most 64 machines,
+4 MiB of read data, 16 levels and 32 expanded diagrams. Missing or cyclic
+links display a message. If safe no-follow opening is unavailable on the
+OS, disclosure is disabled. Concurrent `group.json` and composition
+manifests are not yet expanded as a hierarchy. Single-diagram preview
+remains available. This feature is not included in the published 0.2.0.
+
 ## Installation in VS Code
 
 The extension uses standard VS Code APIs and requires no Windows-, Linux- or macOS-specific components.
