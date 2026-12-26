@@ -7,6 +7,8 @@
 
 [Русский](README.md) · **English**
 
+**[Download DRAKON Preview 0.1.1 (.vsix)](https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/downloads/vscode-drakon-0.1.1.vsix)**
+
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
 
 The image was supplied by the project owner; authorship and a separate license are not asserted. See [image provenance](assets/NOTICE.md).

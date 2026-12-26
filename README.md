@@ -7,6 +7,8 @@
 
 **Русский** · [English](README.en.md)
 
+**[Скачать DRAKON Preview 0.1.1 (.vsix)](https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/downloads/vscode-drakon-0.1.1.vsix)**
+
 <img src="assets/drakon-hero.png" alt="Дракон и русалка над океаном" width="420">
 
 Изображение предоставлено владельцем проекта; сведения об авторстве и отдельной лицензии не заявлены. См. [источник изображения](assets/NOTICE.md).
