@@ -7,7 +7,7 @@ const {parseDiagram, MAX_ITEMS} = require('../src/diagram');
 const fixture = name => fs.readFileSync(path.join(__dirname,'fixtures',name+'.drakon'),'utf8');
 const native = () => JSON.parse(fixture('minimal'));
 const edit = mutate => {const d=native(); mutate(d); return JSON.stringify(d);};
-for (const f of ['minimal','choice-and-loop','silhouette','select','parallel-and-timer','Orders']) {
+for (const f of ['minimal','choice-and-loop','silhouette','select','parallel-and-timer','Orders','Dispatch']) {
   test('valid native fixture: '+f,()=>{
     const orig=fixture(f), after=parseDiagram(orig);
     assert.equal(after.access,'read');

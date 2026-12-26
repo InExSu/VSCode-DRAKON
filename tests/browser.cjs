@@ -12,7 +12,7 @@ const fixture=f=>fs.readFileSync(path.join(__dirname,'fixtures',f+'.drakon'),'ut
 const ORIGIN='https://drakon-preview.invalid';
 const cspSource="'self'";
 const html=makeHtml({asWebviewUri:f=>f,cspSource}, ORIGIN+'/media','drakon-local-browser-test',(p,f)=>p+'/'+f);
-const heads=['minimal','choice-and-loop','silhouette','select','parallel-and-timer','Orders'];
+const heads=['minimal','choice-and-loop','silhouette','select','parallel-and-timer','Orders','Dispatch'];
 async function run(){
   const browser=await chromium.launch({
     executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--no-sandbox']
