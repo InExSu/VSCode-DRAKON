@@ -1,0 +1,9 @@
+.git/**
+.github/**
+tests/**
+scripts/**
+*.vsix
+test-results/**
+.vscode-test/**
+
+.gitignore
