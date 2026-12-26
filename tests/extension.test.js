@@ -61,7 +61,7 @@ test('custom editor is registered; CSP and local-only resources',()=>{
 test('initial handshake previews current text; malicious webview message cannot write',async()=>{
   const h=harness();h.events.message.fire({type:'write',contents:'BAD'});
   assert.equal(h.messages.length,0);h.events.message.fire({type:'ready'});await sleep(150);
-  assert.equal(h.messages.at(-1).diagram.name,'Минимум');assert.equal(h.writes,0);
+  assert.equal(h.messages.at(-1).diagram.name,'Минимум');assert.equal(h.messages.at(-1).sourceText,source);assert.equal(h.writes,0);
   h.events.dispose.fire();
 });
 test('external atomic recreation renders disk content and preserves dirty buffer',async()=>{
@@ -75,7 +75,7 @@ test('external atomic recreation renders disk content and preserves dirty buffer
 });
 test('broken document and deleted file produce errors; valid restoration recovers',async()=>{
   const h=harness();h.buffer('{broken');h.events.message.fire({type:'ready'});await sleep(150);
-  assert.match(h.messages.at(-1).error,/JSON/);
+  assert.match(h.messages.at(-1).error,/JSON/);assert.equal(h.messages.at(-1).sourceText,'{broken');
   h.readFail(true);h.events.delete.fire(h.file);await sleep(150);
   assert.match(h.messages.at(-1).error,/не удалось прочитать/i);
   h.readFail(false);h.disk(renamed('Восстановлено'));h.events.create.fire(h.file);await sleep(150);
