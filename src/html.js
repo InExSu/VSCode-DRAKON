@@ -14,6 +14,7 @@ function makeHtml(webview,media,nonce,joinPath) {
 <button id="minus" aria-label="Уменьшить" title="Уменьшить">−</button><button id="reset" aria-label="Вернуть 100%" title="Вернуть 100%">100%</button><button id="plus" aria-label="Увеличить" title="Увеличить">+</button><button id="home" aria-label="В начало" title="В начало">⌂</button></div></header>
 <section id="warning" role="status" hidden></section><details id="notes" hidden><summary>Описание и подсказки</summary><div id="notes-body"></div></details>
 <div id="viewport"><main id="area" aria-label="Схема ДРАКОН"></main>
+<section id="hierarchy" aria-label="Дочерние схемы" hidden></section>
 <pre id="source-text" aria-label="Исходный JSON, только просмотр" tabindex="0" hidden></pre>
 <section id="message" role="status" aria-live="polite">Загрузка схемы…</section></div>
 <footer><span>Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама</span><span id="status">Ожидание</span></footer>

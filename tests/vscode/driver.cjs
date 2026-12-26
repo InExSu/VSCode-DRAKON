@@ -32,6 +32,28 @@ async function execute(op,value){
     case 'find':return findFrame(value);
     case 'hasCanvas':return (await frame.locator('#area canvas').count())>0;
     case 'canvas':return frame.locator('#area canvas').first().evaluate(c=>c.toDataURL());
+    case 'clickInsertion':{
+      const canvas=frame.locator('#area canvas').first();
+      const p=await canvas.evaluate(c=>{
+        const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        let left=c.width,right=-1,top=c.height,bottom=-1;
+        for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+          const i=(y*c.width+x)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+          if((r===216&&g===245&&b===238)||(r===28&&g===81&&b===72)){
+            left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+          }
+        }
+        if(right<left)throw Error('No visible native insertion pixels');
+        return {x:(left+right)/2/c.width,y:(top+bottom)/2/c.height};
+      });
+      const r=await canvas.boundingBox();await page.mouse.click(r.x+p.x*r.width,r.y+p.y*r.height);return true;
+    }
+    case 'hierarchyCount':return frame.locator('.hierarchy-canvas canvas').count();
+    // A VS Code 1.85 notification toast can obscure the lower editor.
+    // Exercise real keyboard activation of the accessible disclosure, not a
+    // forced click. The native insertion itself still uses physical mouse.
+    case 'hierarchyButton':await frame.getByRole('button',{name:value,exact:true}).press('Enter');return true;
+    case 'hierarchyText':return frame.locator('#hierarchy').textContent();
     case 'sourceVisible':return frame.locator('#source-text').isVisible();
     case 'source':return frame.locator('#source-text').textContent();
     case 'json':await frame.getByRole('button',{name:'JSON',exact:true}).click();return true;

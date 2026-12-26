@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {parseDiagram} = require('../src/diagram');
 const {makeHtml}=require('../src/html');
+const {resolveHierarchy}=require('../src/hierarchy');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root=path.resolve(__dirname,'..');
 const fixture=f=>fs.readFileSync(path.join(__dirname,'fixtures',f+'.drakon'),'utf8');
@@ -38,10 +39,10 @@ async function run(){
     });
     await page.addInitScript(()=>{
       window.hostMessages=[];
-      window.renderedTexts=[];
+      window.renderedTexts=[];window.textPoints=[];
       window.acquireVsCodeApi=()=>({postMessage:m=>window.hostMessages.push(m)});
       const orig=CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText=function(s,...args){window.renderedTexts.push(String(s));return orig.call(this,s,...args);};
+      CanvasRenderingContext2D.prototype.fillText=function(s,...args){window.renderedTexts.push(String(s));const [x,y]=args;const pt=this.getTransform().transformPoint({x,y:y-5});window.textPoints.push({s:String(s),x:pt.x,y:pt.y,w:this.canvas.width,h:this.canvas.height,root:this.canvas.closest('#area')!==null});return orig.call(this,s,...args);};
       const stroke=CanvasRenderingContext2D.prototype.strokeText;
       CanvasRenderingContext2D.prototype.strokeText=function(s,...args){window.renderedTexts.push(String(s));return stroke.call(this,s,...args);};
       window.addEventListener('securitypolicyviolation',event=>{
@@ -135,6 +136,39 @@ async function run(){
     for(const f of heads) await show(f,fixture(f));
     assert.ok(await page.locator('#warning').isHidden());
     assert.ok(await page.locator('#notes').isHidden());
+
+    const rootPath=path.join(__dirname,'fixtures/hierarchy/order.drakon');
+    const hierarchySource=fs.readFileSync(rootPath,'utf8'),hierarchyDiagram=parseDiagram(hierarchySource);
+    const hierarchy=await resolveHierarchy(rootPath,hierarchyDiagram);
+    await page.evaluate(()=>window.textPoints=[]);
+    await send({type:'document',revision:++rev,diagram:hierarchyDiagram,hierarchy,sourceText:hierarchySource});
+    await page.waitForFunction(()=>document.querySelector('#hierarchy .hierarchy-disclosure'));
+    await page.waitForFunction(()=>window.textPoints.some(p=>p.s==='fulfillment'&&p.root));
+    const point=await page.evaluate(()=>window.textPoints.filter(p=>p.s==='fulfillment'&&p.root).at(-1));
+    const rect=await page.locator('#area canvas').first().boundingBox();
+    await page.mouse.click(rect.x+point.x*rect.width/point.w,rect.y+point.y*rect.height/point.h);
+    await page.waitForFunction(()=>document.querySelector('.hierarchy-disclosure').getAttribute('aria-expanded')==='true');
+    await page.waitForFunction(()=>document.querySelector('.hierarchy-canvas canvas'));
+    await page.getByRole('button',{name:'+ stock · stock',exact:true}).click();
+    await page.getByRole('button',{name:'+ payment · payment',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===3);
+    await page.getByRole('button',{name:'− fulfillment · fulfillment',exact:true}).click();
+    assert.equal(await page.locator('.hierarchy-canvas').count(),0);
+    checked('Actual insertion canvas click expands owning branch, multiple descendants and collapse');
+    const cyclic=JSON.parse(JSON.stringify(hierarchy));
+    const stockLink=Object.values(cyclic.machines.fulfillment.calls).find(l=>l.label==='stock');stockLink.machine='order';
+    await send({type:'document',revision:++rev,diagram:hierarchyDiagram,hierarchy:cyclic,sourceText:hierarchySource});
+    await page.waitForFunction(()=>document.querySelector('#hierarchy .hierarchy-disclosure')?.textContent.startsWith('+'));
+    await page.getByRole('button',{name:'+ fulfillment · fulfillment',exact:true}).click();
+    await page.getByRole('button',{name:'+ stock · order',exact:true}).click();
+    assert.match(await page.locator('#hierarchy').textContent(),/Циклическая ссылка/);
+    assert.equal(await page.locator('.hierarchy-canvas').count(),1);
+    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    assert.equal(await page.locator('#source-text').textContent(),hierarchySource);
+    assert.ok(await page.locator('#hierarchy').isHidden());
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+
+    await show('normal-after-hierarchy',fixture('Dispatch'));
 
     const before=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     await page.getByRole('button',{name:'Увеличить'}).click();
