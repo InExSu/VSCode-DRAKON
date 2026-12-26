@@ -7,3 +7,7 @@ test-results/**
 .vscode-test/**
 
 .gitignore
+
+dist/**
+package-lock.json
+node_modules/**

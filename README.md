@@ -1,5 +1,12 @@
 # VSCode-DRAKON
 
+[![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON)
+[![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue)](package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**Русский** · [English](README.en.md)
+
 Расширение DRAKON Preview для VS Code: открыть схему ДРАКОН как диаграмму, без отправки файлов на сервер.
 
 ## Что работает
@@ -23,17 +30,31 @@
 
 Источник: `drakonhub` в [InExSu/claude-skills](https://github.com/InExSu/claude-skills/tree/master/drakonhub). Сохраняйте канонический DSL → проверенная сборка `.drakon` → просмотр. Проверка просмотра не заменяет проверку алгоритма скриптами скилла.
 
-## Разработка
+## Разработка и сборка
 
-`npm test` — проверки формата и адаптера; `npm run test:browser` — браузерная приёмка реального DrakonWidget (требуются Playwright и Chromium). `npm run package` — локальная сборка VSIX стандартным паковщиком @vscode/vsce 4.1.1 (загрузка npm нужна только для сборки).
+В чистом checkout, Node.js 24 (паковщик требует ≥ 22):
 
-DrakonWidget включён локально с исходной лицензией Unlicense; см. [NOTICE](media/vendor/NOTICE.md). Код расширения MIT (см. LICENSE).
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+npx --no-install playwright install chromium
+npm run test:browser
+npm run package
+npm run test:package
+```
+
+Готовый архив `dist/vscode-drakon-0.1.0.vsix` и контрольная сумма `.sha256` создаются локально. Паковщик, Playwright и ZIP-проверка зафиксированы в `package-lock.json`. Для сборки ничего не публикуется и не требуется Marketplace-токен; для установки зависимостей и тестового Chromium нужен интернет. `npm run package` использует уже установленные зависимости, проверяет состав пакета, байты runtime, manifest, лицензии и SHA-256 виджета. Повторная отдельная проверка: `npm run verify:vsix`. Воспроизводимы зависимости и содержимое пакета; двоичное совпадение ZIP (время, упаковка) не обещается.
+
+[CI](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml) запускает Node-тесты, Chromium и сборку на чистом checkout. Успешная проверка сохраняет VSIX и его SHA-256 как временный artifact (7 дней), который можно скачать со страницы запуска. Badge показывает фактический результат, а до первого запуска на main статус может отсутствовать. CI ничего не публикует в Marketplace и не создаёт GitHub Release.
+
+DrakonWidget включён локально с исходной лицензией Unlicense; см. [NOTICE](media/vendor/NOTICE.md). Код расширения MIT (см. LICENSE). Иконки README являются ссылками на GitHub/бейджи; просмотр схем не делает сетевых запросов.
 
 ### Проверка версии 0.1.0
 
 Снимок семи нативных схем из `claude-skills` закреплён на коммите 0d97da0d754fa21be79702fad89ea134d70bc7f5. Тесты включают складской алгоритм с вложенными циклами, силуэт, параллельные ветви и новую схему Dispatch с вложенными параллельными проверками и повтором запроса. Также проверены совместимый JSON с `name` вместо `header`, восстановление после неверного файла, внешняя замена файла (через адаптер) и чтение грязного буфера.
 
 - 32/32 тестов Node: формат и адаптер VS Code.
+- 5/5 тестов упаковки: чистый VSIX принят, лишние файлы, отсутствующая лицензия, изменённый runtime и ложная версия отклонены.
 - 20/20 браузерных сценариев: реальный DrakonWidget плюс фактическая HTML/CSP-разметка Webview, моделируется только VS Code host. Ноль внешних запросов, ноль pageerror.
 - 26.12.2026 владелец подтвердил, что установленная в его VS Code/macOS версия 0.1.0 работает. Это пользовательское подтверждение, не полный автоматический E2E-прогон настольного редактора. Для проверки откройте VSIX в новой тестовой среде и схему из `tests/fixtures`, затем измените её внешним редактором; просмотр должен обновиться.
 

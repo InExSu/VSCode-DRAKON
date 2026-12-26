@@ -3,3 +3,5 @@ node_modules/
 test-results/
 .vscode-test/
 __pycache__/
+
+dist/
