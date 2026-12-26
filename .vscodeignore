@@ -11,3 +11,6 @@ test-results/**
 dist/**
 package-lock.json
 node_modules/**
+
+# Documentation-only screenshot (README uses the public image URL).
+assets/vscode-preview.png

@@ -16,6 +16,8 @@
 
 Расширение DRAKON Preview для VS Code: открыть схему ДРАКОН как диаграмму, без отправки файлов на сервер.
 
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="Просмотр ДРАКОН-схемы в VS Code" width="900">
+
 ## Что работает
 
 - `*.drakon`, `*.drakon.json`: JSON DrakonHub с `type: "drakon"` и словарём `items`. Совместимый JSON DrakonWidget с `name` и `items` без `type` тоже определяется по структуре, а не только по расширению.

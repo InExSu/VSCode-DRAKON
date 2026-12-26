@@ -16,6 +16,8 @@ The image was supplied by the project owner; authorship and a separate license a
 
 DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sending files to a server.
 
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="DRAKON diagram preview in VS Code" width="900">
+
 ## Features
 
 - `*.drakon` and `*.drakon.json`: native DrakonHub JSON with `type: "drakon"` and an `items` dictionary. Compatible DrakonWidget JSON with `name` and `items` but no `type` is also recognized by its structure, not merely the file extension.
