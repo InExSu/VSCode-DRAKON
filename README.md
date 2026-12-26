@@ -7,9 +7,8 @@
 
 **Русский** · [English](README.en.md)
 
-**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[VSIX релиза 0.1.1](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.1.1/vscode-drakon-0.1.1.vsix)**
+**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Скачать DRAKON Preview 0.1.1 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.1.1/vscode-drakon-0.1.1.vsix)**
 
-**[Скачать DRAKON Preview 0.1.1 (.vsix)](https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/downloads/vscode-drakon-0.1.1.vsix)**
 
 <img src="assets/drakon-hero.png" alt="Дракон и русалка над океаном" width="420">
 
@@ -51,7 +50,7 @@ DRAKON Preview — независимое расширение для локал
 2. Отдельным коммитом в `main` добавьте только новый файл `.github/release-requests/vX.Y.Z.json` с содержимым `{"version":"X.Y.Z"}`. Это явная команда на выпуск; обычные изменения в проекте не публикуют релизы.
 3. Actions собирает VSIX из точного SHA заявки, выполняет тесты и проверку упаковки. После успешной сборки отдельная задача с минимальными правами создаёт тег и черновик релиза, сверяет скачанные файлы и публикует релиз. Существующий тег или релиз не перезаписываются. При частичном сбое сначала проверьте оставшийся тег/черновик; не удаляйте автоматически.
 
-Выпуск выполняется на GitHub, без личных токенов и Marketplace. Ссылка сверху на файл в репозитории остаётся резервной. Обновите ссылку на конкретный VSIX после выпуска новой версии.
+Выпуск выполняется на GitHub, без личных токенов и Marketplace. Обновите ссылку на конкретный VSIX после выпуска новой версии.
 
 ## Разработка и сборка
 
