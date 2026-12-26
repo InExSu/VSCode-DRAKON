@@ -7,7 +7,7 @@
 
 [Русский](README.md) · **English**
 
-<img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="600">
+<img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
 
 The image was supplied by the project owner; authorship and a separate license are not asserted. See [image provenance](assets/NOTICE.md).
 
@@ -33,6 +33,13 @@ No terminal is needed to install or view the diagrams. Internet access is not re
 This is a **viewer**, not a diagram editor or a code generator. The extension does not rewrite diagrams or execute their text/code. Source styles, links and embedded images are not applied. Legacy SQLite `.drn`, Mermaid and arbitrary JSON are unsupported. Full compatibility with all third-party formats using the same extension is not claimed.
 
 Source workflow: `drakonhub` in [InExSu/claude-skills](https://github.com/InExSu/claude-skills/tree/master/drakonhub). Keep the canonical DSL → validated `.drakon` build → preview. Preview checking does not replace the skill's algorithm validation.
+
+## Useful resources
+
+- [The DRAKON visual language](https://drakon.su/) — language resources, a textbook and books by V. Parondzhanov, and diagramming tools.
+- [DrakonHub](https://drakonhub.com/) — a cross-platform diagram and map editor for desktop, mobile and web browsers.
+
+DRAKON Preview is an independent extension for viewing native diagrams locally. It is not an official DrakonHub extension and does not replace the editor.
 
 ## Development and packaging
 
