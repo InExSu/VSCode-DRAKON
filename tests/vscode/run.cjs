@@ -33,7 +33,7 @@ async function main(){
     const result=await runTests({
       version,reuseMachineInstall:false,extensionDevelopmentPath:root,
       extensionTestsPath:path.join(__dirname,'suite.cjs'),
-      extensionTestsEnv:{DRAKON_E2E_PORT:String(port),DRAKON_E2E_WORKSPACE:workspace},
+      extensionTestsEnv:{DRAKON_E2E_PORT:String(port),DRAKON_E2E_WORKSPACE:workspace,DRAKON_E2E_NODE:process.execPath},
       launchArgs:[workspace,'--user-data-dir',path.join(profile,'userdata'),'--extensions-dir',extensions,
         '--disable-extensions','--skip-welcome','--skip-release-notes','--disable-workspace-trust',
         '--remote-debugging-port='+port,'--remote-debugging-address=127.0.0.1',
