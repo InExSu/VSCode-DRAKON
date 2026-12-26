@@ -6,6 +6,9 @@
   const warning = byId('warning'), notes = byId('notes'), notesBody = byId('notes-body');
   let notesData, hoveredId, viewMode='diagram', themeMode='auto', valid=false;
   let sourceText, renderedError=true;
+  const hierarchyArea=byId('hierarchy');
+  let hierarchy, rootToggles=new Map();
+  const expanded=new Set();
   const sourceView=byId('source-text'), themeSelect=byId('theme');
   const controls = ['minus','reset','plus','home'].map(byId);
   let widget, current, pending, renderedRevision = -1, running = false, layoutDirty = false, zoom = 10000;
@@ -36,7 +39,8 @@
     canSelect:false, allowResize:false, canvasIcons:true, textFormat:'plain',
     yes:'Да', no:'Нет', end:'Конец', exit:'Выход', branch:'Ветка',
     startEditContent(){}, showContextMenu(){},
-    getCursorForItem(primitive){hoveredId=primitive?.type==='header'?null:primitive?.id;return 'grab';},
+    getCursorForItem(primitive){hoveredId=primitive?.type==='header'?null:primitive?.id;return rootToggles.has(String(primitive?.id))?'pointer':'grab';},
+    onItemClick(primitive){rootToggles.get(String(primitive?.id))?.();},
     onZoomChanged(value){zoom=value; byId('reset').textContent=Math.round(value/100)+'%';},
     theme:semanticTheme(effectiveTheme())
   };
@@ -49,6 +53,8 @@
     sourceView.hidden=!json;
     const text=typeof sourceText==='string'?sourceText:'Исходный текст недоступен.';
     if(sourceView.textContent!==text)sourceView.textContent=text;
+    hierarchyArea.hidden=json||!hierarchy||renderedError;
+    byId('viewport').classList.toggle('has-hierarchy',!hierarchyArea.hidden);
     message.hidden=json || !renderedError;
     byId('diagram-view').setAttribute('aria-pressed',String(!json));
     byId('json-view').setAttribute('aria-pressed',String(json));
@@ -60,9 +66,60 @@
     config.theme=semanticTheme(mode);
     area.dataset.theme=mode;
     document.body.dataset.diagramTheme=mode;
-    resize();
+    resize(); renderHierarchy();
   }
   const noEdit = {stop(){},pushEdit(){}};
+  function renderHierarchy(){
+    hierarchyArea.replaceChildren();rootToggles=new Map();
+    if(!hierarchy||viewMode==='json')return;
+    function note(parent,text){const p=document.createElement('p');p.className='hierarchy-note';p.textContent=text;parent.append(p);}
+    if(hierarchy.error){note(hierarchyArea,hierarchy.error);return;}
+    note(hierarchyArea,'Вставки · нажмите на иконку схемы или раскройте соответствующий блок');
+
+    function cards(parent,name,ancestors,key){
+      const machine=hierarchy.machines[name],toggles=new Map();
+      if(!machine)return toggles;
+      if(machine.error)note(parent,machine.error);
+      for(const [id,link] of Object.entries(machine.calls||{})){
+        const card=document.createElement('section'),button=document.createElement('button'),body=document.createElement('div');
+        card.className='hierarchy-card';button.className='hierarchy-disclosure';body.className='hierarchy-body';
+        card.append(button,body);parent.append(card);
+        const p=key+'/'+id;
+        const problem=link.error||(!hierarchy.machines[link.machine]?'Дочерняя схема отсутствует':ancestors.includes(link.machine)?'Циклическая ссылка: '+link.machine:null);
+        const text=link.label+' · '+(link.machine||'не разрешено');
+        function setOpen(open,scroll=false){
+          body.replaceChildren();body.hidden=!open;button.setAttribute('aria-expanded',String(open));
+          button.textContent=(open?'− ':'+ ')+text;
+          if(!open){
+            for(const item of [...expanded])if(item===p||item.startsWith(p+'/'))expanded.delete(item);
+            return;
+          }
+          expanded.add(p);
+          if(problem){note(body,problem);return;}
+          if(ancestors.length>=16||hierarchyArea.querySelectorAll(".hierarchy-canvas").length>=32){note(body,'Предел открытых схем (32) или глубины (16)');return;}
+          const target=hierarchy.machines[link.machine],heading=document.createElement('strong'),canvas=document.createElement('div'),nested=document.createElement('div');
+          heading.className='hierarchy-heading';heading.textContent=target.diagram.name;
+          canvas.className='hierarchy-canvas';nested.className='hierarchy-nested';
+          body.append(heading,canvas,nested);
+          const childToggles=cards(nested,link.machine,[...ancestors,link.machine],p);
+          const childConfig={...config,theme:semanticTheme(effectiveTheme()),
+            onZoomChanged(){},getCursorForItem(prim){return childToggles.has(String(prim?.id))?'pointer':'grab';},
+            onItemClick(prim){childToggles.get(String(prim?.id))?.();}};
+          try{
+            const w=createDrakonWidget(),{preview,...diagram}=target.diagram;
+            canvas.append(w.render(Math.max(1,Math.floor(canvas.getBoundingClientRect().width)),420,childConfig));
+            Promise.resolve(w.setDiagram('preview',diagram,noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
+          }catch(e){note(body,e.message);}
+          if(scroll)card.scrollIntoView({block:'nearest'});
+        }
+        function toggle(){setOpen(button.getAttribute('aria-expanded')!=='true',true);}
+        button.addEventListener('click',toggle);toggles.set(id,toggle);
+        setOpen(expanded.has(p));
+      }
+      return toggles;
+    }
+    rootToggles=cards(hierarchyArea,hierarchy.root,[hierarchy.root],hierarchy.root);
+  }
   function updateNotes(preview,items={}) {
     notesData=preview;
     hoveredId=undefined;
@@ -85,7 +142,7 @@
     if (notes.hidden) notes.open=false;
   }
   const errorView = reason => {
-    area.replaceChildren(); widget = undefined; current = undefined; updateNotes();
+    area.replaceChildren(); widget = undefined; current = undefined; hierarchy=undefined; renderHierarchy(); updateNotes();
     title.textContent = 'Схема ДРАКОН';
     message.textContent = 'Схема не может быть показана.\n' + reason + '\nИсправьте исходный файл и сохраните его.';
     renderedError=true; setStatus('Ошибка'); enable(false); updateView();
@@ -125,10 +182,12 @@
           const {preview,...diagram}=doc.diagram;
           await widget.setDiagram('preview',diagram,noEdit,false);
           current = diagram;
+          if(hierarchy?.root!==doc.hierarchy?.root)expanded.clear();
+          hierarchy=doc.hierarchy;
           updateNotes(preview,diagram.items);
           title.textContent = doc.diagram.name;
           renderedError=false;
-          enable(true); updateView();
+          enable(true); updateView(); renderHierarchy();
           if (initial) { widget.setZoom(zoom); widget.goHome(); }
           byId('reset').textContent=Math.round(widget.getZoom()/100)+'%';
           setStatus(Object.keys(doc.diagram.items).length+' иконок');
@@ -138,7 +197,7 @@
   }
   enable(false);
   applyTheme(); updateView();
-  for(const [id,mode] of [['diagram-view','diagram'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();});
+  for(const [id,mode] of [['diagram-view','diagram'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram')renderHierarchy();});
   themeSelect.addEventListener('change',()=>{themeMode=themeSelect.value;applyTheme();});
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
   new MutationObserver(applyTheme).observe(document.body,{attributes:true,attributeFilter:['class']});

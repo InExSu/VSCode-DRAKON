@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname,'..');
 const pkg = require('../package.json');
 const output = path.join(ROOT,'dist',pkg.name+'-'+pkg.version+'.vsix');
 const runtime = [
-  'package.json','src/diagram.js','src/extension.js','src/html.js',
+  'package.json','src/diagram.js','src/extension.js','src/html.js','src/hierarchy.js',
   'media/preview.js','media/preview.css','media/vendor/drakonwidget.js',
   'media/vendor/NOTICE.md','media/vendor/UNLICENSE',
   'assets/drakon-hero.png','assets/icon.png','assets/NOTICE.md'

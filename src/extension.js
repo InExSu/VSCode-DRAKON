@@ -3,6 +3,7 @@ const vscode = require('vscode');
 const {randomBytes} = require('node:crypto');
 const {parseDiagram, MAX_SIZE} = require('./diagram');
 const {makeHtml} = require('./html');
+const {resolveHierarchy} = require('./hierarchy');
 
 function activate(context) {
   const provider = new DrakonPreviewProvider(context.extensionUri);
@@ -20,7 +21,8 @@ class DrakonPreviewProvider {
     let disposed = false, ready = false, revision = 0, timer;
     const same = uri => uri.toString() === document.uri.toString();
     const subscriptions = [];
-    const send = (text,error,version) => {
+    const related=uri=>document.uri.fsPath&&uri.scheme==='file'&&uri.fsPath&&require('node:path').dirname(uri.fsPath)===require('node:path').dirname(document.uri.fsPath)&&/(?:\.drakon(?:\.json)?|\.model\.json|[\\/]hierarchy\.json)$/.test(uri.fsPath);
+    const send = async (text,error,version) => {
       if (disposed || !ready || version !== revision) return;
       let diagram;
       try { if (!error) diagram = parseDiagram(text); }
@@ -28,8 +30,16 @@ class DrakonPreviewProvider {
       // The JSON tab displays exactly this bounded document as inert text.
       // It is never executed, parsed by the webview, or sent outside the editor.
       const sourceText = typeof text === 'string' && text.length <= MAX_SIZE ? text : undefined;
+      let hierarchy;
+      if(!error&&document.uri.scheme==='file'&&document.uri.fsPath){
+        try{hierarchy=await resolveHierarchy(document.uri.fsPath,diagram,p=>{
+          const d=vscode.workspace.textDocuments?.find(x=>x.uri.scheme==='file'&&x.uri.fsPath===p&&x.isDirty);
+          return d?.getText();
+        });}catch(e){hierarchy={error:e.message};}
+      }
+      if(disposed||version!==revision)return;
       void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText}
-        : {type:'document',revision:version,diagram,sourceText})).catch(()=>{});
+        : {type:'document',revision:version,diagram,sourceText,hierarchy})).catch(()=>{});
     };
     const refresh = (disk=false) => {
       if (disposed || !ready) return;
@@ -55,14 +65,15 @@ class DrakonPreviewProvider {
     }));
     subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{
       if (same(event.document.uri)) refresh();
+      else if (related(event.document.uri)) refresh(true);
     }));
     // Explicit disk changes cover agent writes, including atomic rename/recreate.
     // Dirty buffers win over disk changes; no write is ever performed.
     if (document.uri.scheme === 'file') {
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(document.uri,'..'),'*'));
-      subscriptions.push(watcher, watcher.onDidCreate(uri=>{if(same(uri)) refresh(true);}),
-        watcher.onDidChange(uri=>{if(same(uri)) refresh(true);}),
-        watcher.onDidDelete(uri=>{if(same(uri)) refresh(true);}));
+      subscriptions.push(watcher, watcher.onDidCreate(uri=>{if(same(uri)||related(uri)) refresh(true);}),
+        watcher.onDidChange(uri=>{if(same(uri)||related(uri)) refresh(true);}),
+        watcher.onDidDelete(uri=>{if(same(uri)||related(uri)) refresh(true);}));
     }
     panel.onDidDispose(()=>{
       disposed = true; clearTimeout(timer);
