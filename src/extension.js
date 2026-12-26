@@ -25,8 +25,11 @@ class DrakonPreviewProvider {
       let diagram;
       try { if (!error) diagram = parseDiagram(text); }
       catch (e) { error = e.message; }
-      void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error}
-        : {type:'document',revision:version,diagram})).catch(()=>{});
+      // The JSON tab displays exactly this bounded document as inert text.
+      // It is never executed, parsed by the webview, or sent outside the editor.
+      const sourceText = typeof text === 'string' && text.length <= MAX_SIZE ? text : undefined;
+      void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText}
+        : {type:'document',revision:version,diagram,sourceText})).catch(()=>{});
     };
     const refresh = (disk=false) => {
       if (disposed || !ready) return;
@@ -42,7 +45,7 @@ class DrakonPreviewProvider {
             send(new TextDecoder('utf-8',{fatal:true}).decode(bytes),null,version);
           } else send(document.getText(),null,version);
         } catch (e) {
-          send('', 'Не удалось прочитать файл: ' + e.message,version);
+          send(undefined, 'Не удалось прочитать файл: ' + e.message,version);
         }
       },80);
     };

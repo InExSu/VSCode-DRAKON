@@ -56,20 +56,74 @@ async function run(){
     async function show(name,data,expectText){
       const diagram=parseDiagram(data);
       await page.evaluate(()=>window.renderedTexts=[]);
-      await send({type:'document',revision:++rev,diagram});
+      await send({type:'document',revision:++rev,diagram,sourceText:data});
       await page.waitForFunction(({name,count})=>document.getElementById('title').textContent===name &&
         document.getElementById('status').textContent===count+' иконок' &&
         document.getElementById('message').hidden,{name:diagram.name,count:Object.keys(diagram.items).length});
       await page.waitForFunction(()=>document.querySelector('#area canvas') &&
         window.renderedTexts.length>0);
       const texts=await page.evaluate(()=>window.renderedTexts.join(' '));
-      assert.match(texts,/[А-Яа-я]/u);
+      if(!expectText) assert.match(texts,/[А-Яа-я]/u);
       if(expectText) assert.ok(texts.includes(expectText),JSON.stringify(texts.slice(0,250)));
       const canvas=await page.locator('#area canvas').first().evaluate(c=>({w:c.width,h:c.height,pixels:c.toDataURL().length}));
       assert.ok(canvas.w>800&&canvas.h>600&&canvas.pixels>10_000);
-      checked('Native '+name+' — visible canvas and Russian labels');
+      checked('Native '+name+' — visible canvas and expected labels');
     }
+    for (const [lang,kind,label] of [
+      ['en','atm-withdrawal','Take the card'],['ru','atm-withdrawal','Принять карту'],
+      ['en','sensor-polling','Open the measurement log'],['ru','sensor-polling','Открыть журнал измерений']
+    ]) {
+      const src=fixture('upstream/'+lang+'-'+kind);
+      await show(lang+' '+kind,src,label);
+      const data=JSON.parse(src);
+      if(kind==='atm-withdrawal') {
+        assert.ok(await page.locator('#warning').isHidden());
+        assert.ok(await page.locator('#notes').isVisible());
+        await page.locator('#notes summary').click();
+        assert.ok((await page.locator('#notes-body').textContent()).includes(data.items.a1.hint));
+        assert.ok((await page.locator('#notes-body').textContent()).includes(data.description));
+        await page.locator('#notes summary').click();
+      } else {
+        assert.ok(await page.locator('#warning').isVisible());
+        assert.match(await page.locator('#warning').textContent(),/Нет пути к завершению/);
+      }
+    }
+    checked('Four exact upstream diagrams render; annotation and nontermination warning are visible');
+    const sample=fixture('upstream/ru-sensor-polling');
+    await show('semantic palette',sample,'Открыть журнал измерений');
+    const canvasColors=()=>page.locator('#area canvas').first().evaluate(c=>{
+      const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const counts={};
+      for(let i=0;i<pixels.length;i+=4) {
+        const key=[pixels[i],pixels[i+1],pixels[i+2]].join(',');
+        counts[key]=(counts[key]||0)+1;
+      }
+      return counts;
+    });
+    await page.locator('#theme').selectOption('light');
+    await page.waitForFunction(()=>document.getElementById('area').dataset.theme==='light');
+    await page.waitForTimeout(150);
+    const light=await canvasColors();
+    assert.ok(light['255,240,184']>50,'decision color visible');
+    assert.ok(light['238,228,255']>50,'loop color visible');
+    assert.ok(light['216,245,238']>50,'insertion color visible');
+    await page.locator('#theme').selectOption('dark');
+    await page.waitForFunction(()=>document.getElementById('area').dataset.theme==='dark');
+    await page.waitForTimeout(150);
+    const dark=await canvasColors();
+    assert.ok(dark['102,82,22']>50,'dark decision color visible');
+    assert.ok(dark['74,53,109']>50,'dark loop color visible');
+    assert.ok(dark['28,81,72']>50,'dark insertion color visible');
+    await page.locator('#theme').selectOption('auto');
+    await page.evaluate(()=>document.body.classList.add('vscode-dark'));
+    await page.waitForFunction(()=>document.getElementById('area').dataset.theme==='dark');
+    await page.evaluate(()=>{document.body.classList.remove('vscode-dark');document.body.classList.add('vscode-light');});
+    await page.waitForFunction(()=>document.getElementById('area').dataset.theme==='light');
+    checked('Semantic groups visible on actual canvas in light/dark; auto follows VS Code');
     for(const f of heads) await show(f,fixture(f));
+    assert.ok(await page.locator('#warning').isHidden());
+    assert.ok(await page.locator('#notes').isHidden());
+
     const before=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     await page.getByRole('button',{name:'Увеличить'}).click();
     await page.waitForFunction(()=>document.querySelector('#reset').textContent==='125%');
@@ -99,23 +153,51 @@ async function run(){
     const modified=JSON.parse(fixture('minimal'));modified.name='Агент сохранил новую схему';
     modified.items['2'].content=modified.name;modified.items['4'].content='Новый шаг';
     await show('external-update',JSON.stringify(modified),'Новый шаг');
+    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    assert.equal(await page.locator('#source-text').textContent(),JSON.stringify(modified));
+    assert.ok(await page.locator('#source-text').isVisible());
+    assert.ok(await page.getByRole('button',{name:'Увеличить'}).isDisabled());
+    const jsonRevision=JSON.stringify({...modified,name:'JSON обновлён'});
+    await send({type:'document',revision:++rev,diagram:parseDiagram(jsonRevision),sourceText:jsonRevision});
+    await page.waitForFunction(expected=>document.getElementById('source-text').textContent===expected,jsonRevision);
+    assert.ok(await page.locator('#source-text').isVisible());
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('title').textContent==='JSON обновлён');
+    assert.ok(await page.locator('#source-text').isHidden());
+    assert.ok(!await page.getByRole('button',{name:'Увеличить'}).isDisabled());
+    checked('Read-only JSON mode shows exact source, refreshes and returns to diagram');
     const older=parseDiagram(fixture('minimal'));
     await send({type:'document',revision:rev-1,diagram:older});
     await page.waitForTimeout(200);
-    assert.equal(await page.locator('#title').textContent(),modified.name);
+    assert.equal(await page.locator('#title').textContent(),'JSON обновлён');
     checked('Stale update ignored');
-    await send({type:'document',revision:++rev,error:'Некорректный JSON'});
+    await send({type:'document',revision:++rev,error:'Некорректный JSON',sourceText:'{broken'});
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ошибка');
     assert.equal(await page.locator('#area canvas').count(),0);
     assert.match(await page.locator('#message').textContent(),/Некорректный JSON/);
     assert.ok(await page.getByRole('button',{name:'Увеличить'}).isDisabled());
-    checked('Readable error instead of stale canvas');
+    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    assert.equal(await page.locator('#source-text').textContent(),'{broken');
+    assert.ok(await page.locator('#message').isHidden());
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    assert.ok(await page.locator('#message').isVisible());
+    checked('Readable error instead of stale canvas; invalid JSON inspectable');
     await show('error-recovery',fixture('minimal'));
     const attack=JSON.parse(fixture('minimal'));attack.name='Проверка безопасности';attack.items['2'].content=attack.name;
     attack.items['4'].content='<script>alert(1)</script> <img src="https://example.invalid/pixel" onerror="window.pwned=1">';
+    attack.description='<script>window.pwned=1</script>';
+    attack.items['4'].hint='<img src=https://example.invalid/pixel onerror=window.pwned=1>';
     attack.items['4'].style='{"background":"url(https://example.invalid/pixel)"}';
     attack.items['4'].link='javascript:window.pwned=1';
     await show('plain-text payload',JSON.stringify(attack),'<script>');
+    await page.locator('#notes summary').click();
+    assert.match(await page.locator('#notes-body').textContent(),/<script>window.pwned=1<\/script>/);
+    assert.match(await page.locator('#notes-body').textContent(),/<img src=https:/);
+    await page.locator('#notes summary').click();
+    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    assert.equal(await page.locator('#source-text').textContent(),JSON.stringify(attack));
+    assert.equal(await page.locator('#source-text img').count(),0);
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
     assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('a').count(),0);
     assert.equal(await page.evaluate(()=>window.pwned),undefined);
     assert.deepEqual(unexpected,[]);
@@ -127,6 +209,13 @@ async function run(){
     await page.waitForTimeout(100);
     assert.ok(await page.locator('#message').isHidden());
     checked('Resize rerenders');
+    await page.setViewportSize({width:390,height:650});
+    await page.waitForFunction(()=>document.querySelector('#area canvas').width<=390);
+    assert.ok(await page.getByRole('button',{name:'JSON',exact:true}).isVisible());
+    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    assert.ok(await page.locator('#source-text').isVisible());
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    checked('Narrow split editor keeps view controls usable');
     assert.deepEqual(errors,[]);
     assert.deepEqual(violations,[]);
     console.log('RESULT',checks+' browser scenarios passed; errors=0; external requests=0; assets='+new Set(requested).size);

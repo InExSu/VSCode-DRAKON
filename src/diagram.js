@@ -39,6 +39,9 @@ function parseDiagram(input) {
   const keys = Object.keys(source.items);
   if (!keys.length || keys.length > MAX_ITEMS) fail('Ожидается от 1 до ' + MAX_ITEMS + ' иконок.');
   const items = {};
+  const hints = {};
+  const warnings = [];
+  const description = requireText(source.description,'description');
   const known = new Set(keys);
   const branches = [];
   const headers = [];
@@ -51,7 +54,7 @@ function parseDiagram(input) {
       fail(label + ': неподдерживаемый тип (в том числе изображения) — ' + String(raw?.type));
     }
     const kind = raw.type;
-    const allowed = new Set(['type','style','content','link']);
+    const allowed = new Set(['type','style','content','link','hint']);
     if (SIMPLE.has(kind)) allowed.add('one');
     if (TWO.has(kind)) allowed.add('two');
     if (kind === 'question') allowed.add('flag1');
@@ -63,6 +66,10 @@ function parseDiagram(input) {
     // The viewer deliberately discards source HTML/CSS, links and access flags.
     // Labels are plain canvas text, source bytes are not altered.
     const node = { type: kind, style: '' };
+    if (own(raw,'hint')) {
+      const hint = requireText(raw.hint,label + '.hint');
+      if (hint.trim()) hints[id] = hint;
+    }
     if (own(raw,'content')) node.content = requireText(raw.content,label + '.content');
     if (own(raw,'secondary')) node.secondary = requireText(raw.secondary,label + '.secondary');
     if (['question','select','loopbegin'].includes(kind) && !(node.content || '').trim()) fail(label + ': отсутствует текст условия/цикла');
@@ -123,8 +130,9 @@ function parseDiagram(input) {
     reachable.add(id); stack.push(...edges(id));
   }
   for (const [id,n] of Object.entries(items)) if ((SIMPLE.has(n.type) && n.type !== 'comment' || n.type === 'end') && !reachable.has(id)) fail('Иконка ' + id + ' недостижима от веток.');
-  // Every control-flow icon must have a possible exit. Reverse reachability
-  // also rejects an isolated cycle before the layout engine is invoked.
+  // Reverse reachability identifies branches that cannot reach the displayed end.
+  // Structural errors remain fatal; only a conservative, explicitly named paced
+  // loop can be displayed with a warning (viewing is not semantic validation).
   const incoming = new Map(keys.map(id=>[id,[]]));
   for (const id of keys) for (const target of edges(id)) incoming.get(target).push(id);
   const exits = new Set(), todo = [end];
@@ -133,7 +141,38 @@ function parseDiagram(input) {
     if (exits.has(id)) continue;
     exits.add(id); todo.push(...incoming.get(id));
   }
-  for (const id of reachable) if (!exits.has(id)) fail('Нет пути к end из иконки ' + id);
+  const nonterminating = new Set([...reachable].filter(id=>!exits.has(id)));
+  if (nonterminating.size) {
+    const entryReachable = new Set(), entryStack = [branches[0]];
+    while (entryStack.length) {
+      const id = entryStack.pop();
+      if (entryReachable.has(id)) continue;
+      entryReachable.add(id); entryStack.push(...edges(id));
+    }
+    const bad = id => fail('Нет пути к end из иконки ' + id + ': допустима только достижимая именованная ветка с паузой в каждом цикле.');
+    // An orphaned branch cannot be treated as an intentional ongoing process.
+    if (!entryReachable.has(end)) bad(branches[0]);
+    for (const id of nonterminating) if (!entryReachable.has(id)) bad(id);
+    // Deleting every allowed cycle marker must leave a DAG. Checking two
+    // independent markers ensures every closed cycle has BOTH a named branch
+    // transfer and a pause, not just a pause somewhere in its component.
+    function assertAcyclicExcept(excluded) {
+      const visited = new Map();
+      function walk(id) {
+        if (!nonterminating.has(id) || excluded(id)) return;
+        if (visited.get(id)===1) bad(id);
+        if (visited.get(id)===2) return;
+        visited.set(id,1);
+        for (const to of edges(id)) walk(to);
+        visited.set(id,2);
+      }
+      for (const id of nonterminating) walk(id);
+    }
+    assertAcyclicExcept(id=>items[id].type==='branch' && Boolean((items[id].content||'').trim()));
+    assertAcyclicExcept(id=>items[id].type==='pause');
+    const names=branches.filter(id=>nonterminating.has(id)).map(id=>items[id].content||id);
+    warnings.push('Нет пути к завершению в ветках: '+names.join(', ')+'. Показана бессрочная ветка с паузой; смысл остановки требует отдельной проверки.');
+  }
   // Ignore explicit return arrows and branch transfers for a structural DAG.
   // Unmarked cycles, including select/parallel sibling loops, are rejected.
   const colors = new Map();
@@ -189,6 +228,6 @@ function parseDiagram(input) {
   const name = requireText(source.name,'name') || items[headers[0]]?.content || 'Схема ДРАКОН';
   if (!headers.length && !source.name) fail('Нет заголовка: header или name.');
   return {type:'drakon', name, access:'read', style:'', items,
-    params:requireText(source.params,'params')};
+    params:requireText(source.params,'params'), preview:{description,hints,warnings}};
 }
 module.exports = {parseDiagram, MAX_SIZE, MAX_ITEMS};
