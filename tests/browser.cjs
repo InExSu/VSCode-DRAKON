@@ -87,6 +87,55 @@ async function checkPetri(browser,checked){
   checked('Actual Petri editor: typed token colours, chosen binding animation, atomic pause/play, exact final, reset/revision and fail closed, no external requests');
  }finally{await page.close();}
 }
+async function checkRailwayProgramming(browser,checked){
+ const {makeRailwayProgrammingHtml}=require('../src/railway-programming-preview'),view=makeRailwayProgrammingHtml({asWebviewUri:f=>f,cspSource},ORIGIN+'/media','rp-test',(p,f)=>p+'/'+f);
+ const engine=require('../media/railway-programming-engine'),source=fs.readFileSync(path.join(root,'examples/order.railway.json'),'utf8'),reference=engine.parseRailway(source);
+ const page=await browser.newPage({viewport:{width:1500,height:900}}),errors=[],unexpected=[];
+ try{
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  await page.route('**/*',r=>{
+   const url=r.request().url();if(url===ORIGIN+'/rp')return r.fulfill({contentType:'text/html',body:view});
+   for(const f of ['railway-programming-engine.js','railway-programming-view.js','railway-programming.css','railway-layout.js'])if(url===ORIGIN+'/media/'+f)return r.fulfill({contentType:f.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,'media',f))});
+   unexpected.push(url);return r.abort();
+  });
+  await page.addInitScript(()=>{window.hostMessages=[];window.acquireVsCodeApi=()=>({postMessage:m=>hostMessages.push(m)});});
+  await page.goto(ORIGIN+'/rp');assert.deepEqual(await page.evaluate(()=>hostMessages),[{type:'ready'}]);
+  async function send(revision,text,type='rp-document'){await page.evaluate(m=>window.postMessage(m,'*'),{type,revision,source:text});}
+  const evidence=async()=>JSON.parse(await page.locator('#rp-state').textContent());
+  async function event(name){await page.locator('#rp-event').selectOption(name);await page.locator('#rp-dispatch').click();}
+  await send(1,source);await page.waitForFunction(()=>!document.querySelector('#rp-main').hidden);
+  assert.equal(await page.locator('[data-track="reserve"]').getAttribute('data-signal'),'green');
+  assert.equal(await page.locator('[data-track="finish"]').getAttribute('data-signal'),'inactive');
+  let state=reference.initial();
+  for(const name of ['finish','reserve','paid','finish','cancel']){
+   const expect=reference.dispatch(state,name);state=expect.next;await event(name);
+   const observed=await evidence();assert.deepEqual({station:observed.station,data:observed.data},state);assert.deepEqual(observed.effects,expect.effects);assert.equal(observed.track,expect.track??null);assert.match(await page.locator('#rp-step').textContent(),new RegExp(expect.status));
+  }
+  assert.equal(await page.locator('.rp-track.visited').count(),3);await page.locator('#rp-prev').click();assert.ok(await page.locator('#rp-dispatch').isDisabled());await page.locator('#rp-next').click();
+  await page.locator('#rp-check').click();assert.match(await page.locator('#rp-report').textContent(),/^pass.*5 конфигураций/);await page.locator('#rp-clear').click();assert.equal((await evidence()).station,'end');
+  checked('Executable railway uses actual dispatcher for moved/blocked events, exact effects, replay, and complete check');
+  const modified=JSON.parse(source);modified.tracks.push({id:'bad',from:'reserved',to:'end',on:'skip'});modified.tracks.push({id:'duplicateRoute',from:'reserved',to:'cancelled',on:'paid'});
+  await send(2,JSON.stringify(modified));await page.waitForFunction(()=>document.querySelector('#rp-map [data-track="bad"]'));
+  assert.equal((await evidence()).station,'depot');await event('reserve');
+  assert.equal(await page.locator('[data-track="paid"]').getAttribute('data-signal'),'ambiguous');assert.equal(await page.locator('[data-track="duplicateRoute"]').getAttribute('data-signal'),'ambiguous');
+  assert.notEqual(await page.locator('[data-track="duplicateRoute"] path').first().getAttribute('d'),await page.locator('[data-track="cancelReserved"] path').first().getAttribute('d'));
+  if(process.env.RP_SIGNAL_SCREENSHOT)await page.screenshot({path:process.env.RP_SIGNAL_SCREENSHOT});
+  await event('paid');assert.match(await page.locator('#rp-step').textContent(),/ambiguous/);assert.equal((await evidence()).station,'reserved');assert.deepEqual((await evidence()).effects,[]);
+  await page.locator('#rp-check').click();assert.match(await page.locator('#rp-report').textContent(),/^violation/);
+  const forbidden=page.locator('#rp-findings li').filter({hasText:'forbidden · unpaidFinish'});await forbidden.getByRole('button',{name:'Показать контрпример'}).click();
+  assert.equal((await evidence()).station,'depot');assert.deepEqual(await page.locator('.rp-track.witness').evaluateAll(es=>es.map(e=>e.dataset.track)),['reserve','bad']);assert.equal(await page.locator('.rp-station.failure').getAttribute('data-station'),'end');
+  await page.locator('#rp-next').click();await page.locator('#rp-next').click();assert.equal((await evidence()).station,'end');assert.equal((await evidence()).data.paid,false);
+  await page.locator('#rp-theme').selectOption('light');
+  if(process.env.RP_SCREENSHOT){await page.locator('aside').evaluate(e=>{e.scrollTop=0;});await page.screenshot({path:process.env.RP_SCREENSHOT});}
+  await send(3,null,'rp-loading');await page.waitForFunction(()=>document.querySelector('#rp-main').hidden);await send(2,source);assert.ok(await page.locator('#rp-main').isHidden());
+  await send(3,source);await page.waitForFunction(()=>!document.querySelector('#rp-main').hidden);assert.equal((await evidence()).station,'depot');assert.equal(await page.locator('.rp-track.witness').count(),0);
+  await send(4,'{"version":1,"version":1}');await page.waitForFunction(()=>!document.querySelector('#rp-error').hidden);assert.match(await page.locator('#rp-error').textContent(),/Duplicate JSON key/);
+  const hostile=JSON.parse(source);hostile.name='<img src=x onerror=alert(1)>';hostile.stations[0].label='<script>alert(1)</script>';
+  await send(5,JSON.stringify(hostile));await page.waitForFunction(()=>document.querySelector('#rp-title').textContent.includes('<img'));assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('#rp-title').textContent(),hostile.name);
+  assert.deepEqual(await page.evaluate(()=>hostMessages),[{type:'ready'}]);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+  checked('Executable railway exact counterexample replay and track IDs, ambiguous red signals, parallel tracks, revision reset, invalid/injection safety and no host writes');
+ }finally{await page.close();}
+}
 async function run(){
   const browser=await chromium.launch({
     executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--no-sandbox']
@@ -795,6 +844,7 @@ async function run(){
     assert.deepEqual(errors,[]);
     assert.deepEqual(violations,[]);
     await checkPetri(browser,checked);
+    await checkRailwayProgramming(browser,checked);
     console.log('RESULT',checks+' browser scenarios passed; errors=0; external requests=0; assets='+new Set(requested).size);
     if(process.env.PREVIEW_SCREENSHOT) {
       await page.setViewportSize({width:1360,height:900});

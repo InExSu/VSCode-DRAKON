@@ -18,6 +18,14 @@ The image was supplied by the project owner; authorship and a separate license a
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/vscode-preview.png" alt="DRAKON diagram preview in VS Code" width="900">
 
+## Railway Programming — executable railway (unreleased)
+
+Open [examples/order.railway.json](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order.railway.json) with **Reopen Editor With… → DRAKON Preview — Railway Programming**. Unlike the structural DRAKON map, this profile defines one train (station and finite data), events and explicit tracks. The shared executor was transferred from Code-based-visual-program-design. Select an event, click Send (Отправить), then use Previous/Next (Назад/Вперёд) to replay the actual steps. Green signals mean a unique permitted track for the event; red means blocked or ambiguous. Both rejection cases preserve data and return no effects. Logic Analysis (Анализ логики) checks reachable configurations; Show counterexample highlights actual track IDs and replays the witness.
+
+Effects are symbolic intent labels only. No user code, network operation or source write runs; document refresh resets the trace. Limits: 262144 characters, 128 stations, 512 tracks, 32 data fields of up to 32 values, 256 configurations in the interactive check (incomplete is not proof), 512 attempted events in history. Dense parallel routes may intersect; exact direction and IDs appear in signals/history. This is a separate finite model, not an automatic conversion of arbitrary DRAKON/Petri models and not a liveness proof. PNG, Snake and the structural map optimizer are not yet available in this executor view.
+
+[Contract](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/docs/contract.md) · [Agent skill](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/skills/railway-programming/SKILL.md) · [Provenance](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/NOTICE.md). CLI uses the same executor: `node railway-programming/src/cli.mjs check examples/order.railway.json`; `node railway-programming/src/cli.mjs run examples/order.railway.json reserve paid finish`.
+
 ## Features in version 0.9.1
 
 ### Migrating from 0.8.0

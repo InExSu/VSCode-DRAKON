@@ -32,6 +32,15 @@ async function execute(op,value){
     case 'find':return findFrame(value);
     case 'findDsl':return findFrame(value,'dsl');
     case 'findNative':return findFrame(value,'native');
+    case 'findRailwayProgramming':{
+      const deadline=Date.now()+18000;
+      while(Date.now()<deadline){for(const context of browser.contexts())for(const p of context.pages())for(const f of p.frames())try{const title=f.locator('#rp-title');if(await title.count()&&await title.textContent()===value&&await f.locator('#rp-map').count()){frame=f;page=p;return true;}}catch{}await sleep(100);}
+      throw Error('Timeout: actual Railway Programming editor '+value);
+    }
+    case 'rpEvent':await frame.locator('#rp-event').selectOption(value);await frame.locator('#rp-dispatch').press('Enter');return true;
+    case 'rpState':return frame.locator('#rp-state').evaluate(el=>({value:JSON.parse(el.textContent),step:document.querySelector('#rp-step').textContent,source:document.querySelector('#rp-source').textContent}));
+    case 'rpCheck':await frame.locator('#rp-check').press('Enter');return frame.locator('#rp-report').textContent();
+    case 'rpPrev':await frame.locator('#rp-prev').press('Enter');return true;
     case 'findPetri':{
       const deadline=Date.now()+18000;
       while(Date.now()<deadline){

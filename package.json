@@ -29,7 +29,8 @@
   "activationEvents": [
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.nativePreview",
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.dslPreview",
-    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.petriPreview"
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.petriPreview",
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview"
   ],
   "contributes": {
     "customEditors": [
@@ -65,6 +66,16 @@
           }
         ],
         "priority": "option"
+      },
+      {
+        "viewType": "inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview",
+        "displayName": "DRAKON Preview — Railway Programming",
+        "selector": [
+          {
+            "filenamePattern": "*.railway.json"
+          }
+        ],
+        "priority": "option"
       }
     ]
   },
@@ -74,7 +85,7 @@
     }
   },
   "scripts": {
-    "test": "node --test tests/*.test.js",
+    "test": "node --test tests/*.test.js tests/*.test.mjs",
     "test:browser": "node tests/browser.cjs",
     "package": "node scripts/package.cjs",
     "verify:vsix": "node scripts/verify-vsix.cjs",

@@ -26,3 +26,8 @@ assets/model-check-witness.png
 assets/petri-order-step.png
 
 examples/**
+
+# CLI/skill/contract are repository-only; interpreter and original license ship.
+railway-programming/src/**
+railway-programming/docs/**
+railway-programming/skills/**

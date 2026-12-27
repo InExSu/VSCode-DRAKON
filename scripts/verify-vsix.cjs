@@ -12,6 +12,7 @@ const output = path.join(ROOT,'dist',pkg.name+'-'+pkg.version+'.vsix');
 const runtime = [
   'package.json','src/diagram.js','src/extension.js','src/html.js','src/hierarchy.js','src/png.js','src/logic-analysis.js','src/model-check.js','src/petri-projection.js','src/petri-preview.js','media/petri-model.js','media/petri-view.js','media/petri.css',
   'media/preview.js','media/preview.css','media/vendor/drakonwidget.js',
+  'src/railway-programming-preview.js','media/railway-programming-engine.js','media/railway-programming-view.js','media/railway-programming.css','railway-programming/LICENSE','railway-programming/NOTICE.md',
   'src/railway-graph.js','media/railway-layout.js','media/railway-view.js','media/railway.css','media/railway-LICENSE.txt','media/railway-NOTICE.md',
   'media/vendor/NOTICE.md','media/vendor/UNLICENSE',
   'assets/drakon-hero.png','assets/icon.png','assets/NOTICE.md'
@@ -88,8 +89,9 @@ function validateEntries(entries) {
     ['*.drakon','*.drakon.json']);
   assert.deepEqual(m.contributes.customEditors[1],{viewType:'inexsu.drakonRailwayPetriModelChecker.dslPreview',displayName:'DRAKON Preview',selector:[{filenamePattern:'*.dsl'}],priority:'option'});
   assert.deepEqual(m.contributes.customEditors[2],{viewType:'inexsu.drakonRailwayPetriModelChecker.petriPreview',displayName:'DRAKON Preview — Сеть Петри',selector:[{filenamePattern:'*.petri.json'}],priority:'option'});
-  assert.deepEqual(m.activationEvents,m.contributes.customEditors.map(e=>'onCustomEditor:'+e.viewType),'Activation events must exactly match the three new view types');
-  assert.equal(new Set(m.contributes.customEditors.map(e=>e.viewType)).size,3);
+  assert.deepEqual(m.contributes.customEditors[3],{viewType:'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview',displayName:'DRAKON Preview — Railway Programming',selector:[{filenamePattern:'*.railway.json'}],priority:'option'});
+  assert.deepEqual(m.activationEvents,m.contributes.customEditors.map(e=>'onCustomEditor:'+e.viewType),'Activation events must exactly match the four view types');
+  assert.equal(new Set(m.contributes.customEditors.map(e=>e.viewType)).size,4);
   assert.equal(m.license,'MIT');
   assert.equal(m.icon,'assets/icon.png');
   assert.equal(sha256(entries.get('extension/assets/drakon-hero.png')), '40f2ab1a6611132bfa156731bb9a439f444e5d6cb759f25866aa2650450c75c0');
