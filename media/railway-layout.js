@@ -1,0 +1,173 @@
+'use strict';
+// Layout only: node IDs and edge indices always refer to the unchanged graph.
+// Export same deterministic geometry for the webview and independent tests.
+(function (root,factory) {
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ else root.RailwayLayout=api;
+})(typeof window!=='undefined'?window:globalThis,()=>{
+ const W=170,H=52,PX=265,PY=130,M=70,BAND_GAP=70;
+ function layout(graph,width,wrapped,order=null){
+  const rank=new Map(),row=new Map(),rows=new Map(),out=new Map();
+  for(const edge of graph.edges){if(!out.has(edge.from))out.set(edge.from,[]);out.get(edge.from).push(edge.to);}
+  for(const id of graph.entry)rank.set(id,0);
+  if(!rank.size&&graph.nodes.length)rank.set(graph.nodes[0].id,0);
+  const q=[...rank.keys()];
+  for(let i=0;i<q.length;i++){const id=q[i];for(const to of out.get(id)||[])if(!rank.has(to)){rank.set(to,rank.get(id)+1);q.push(to);}}
+  let maxRank=Math.max(0,...rank.values());
+  for(const node of graph.nodes){if(!rank.has(node.id))rank.set(node.id,++maxRank);const col=rank.get(node.id),r=rows.get(col)||0;rows.set(col,r+1);row.set(node.id,r);}
+  const columns=wrapped?Math.min(maxRank+1,Math.max(1,Math.floor((Math.max(0,width)-2*M-W)/PX)+1)):maxRank+1;
+  const bands=Math.max(1,Math.ceil((maxRank+1)/columns)),bandRows=Array(bands).fill(1),bandY=[];
+  for(const [col,count] of rows){const band=Math.floor(col/columns);bandRows[band]=Math.max(bandRows[band],count);}
+  let y=90;
+  for(let band=0;band<bands;band++){bandY.push(y);y+=(bandRows[band]-1)*PY+H+BAND_GAP;}
+  const positions=new Map();
+  if(order)for(const ids of order.values())ids.forEach((id,i)=>row.set(id,i));
+  for(const n of graph.nodes){
+   const col=rank.get(n.id),band=Math.floor(col/columns),local=col%columns,dir=band%2===0?1:-1;
+   const display=dir===1?local:columns-1-local;
+   positions.set(n.id,{x:M+display*PX,y:bandY[band]+row.get(n.id)*PY,rank:col,row:row.get(n.id),band,dir});
+  }
+  const right=M+(columns-1)*PX+W,extent={w:wrapped?Math.max(390,right+M):Math.max(390,140+maxRank*PX+180),h:wrapped?Math.max(260,y-BAND_GAP+50):Math.max(260,180+Math.max(0,...rows.values())*PY)};
+  const crossings=new Map(),wrapOffsets=new Map();
+  for(const [i,e] of graph.edges.entries()){const a=positions.get(e.from),b=positions.get(e.to);if(a&&b&&b.band===a.band+1&&b.rank===a.rank+1){const list=crossings.get(a.band)||[];list.push(i);crossings.set(a.band,list);}}
+  for(const list of crossings.values())list.forEach((i,j)=>wrapOffsets.set(i,list.length===1?24:12+(j%5)*8));
+  return {positions,extent,columns,bands,right,wrapOffsets};
+ }
+ function route(a,b,index,geometry,wrapped){
+  if(!a||!b)return null;
+  if(!wrapped){
+   const endX=b.x,startX=a.x+W,mid=(startX+endX)/2,back=b.x<=a.x,off=45+(index%4)*9;
+   return {d:back?'M'+(a.x+80)+' '+(a.y+H)+' V'+(a.y+H+off)+' H'+(b.x-22)+' V'+(b.y+25)+' H'+endX:'M'+startX+' '+(a.y+25)+' C'+mid+' '+(a.y+25)+' '+mid+' '+(b.y+25)+' '+endX+' '+(b.y+25),labelX:back?b.x-22:mid,labelY:back?a.y+50+off:(a.y+b.y)/2+14};
+  }
+  const ay=a.y+H/2,by=b.y+H/2,off=12+(index%5)*8;
+  const edgePoint=(p,dir,gap=0)=>dir===1?p.x+W+gap:p.x-gap;
+  if(a.band===b.band&&b.rank===a.rank+1){
+   const sx=edgePoint(a,a.dir),ex=edgePoint(b,-a.dir),mid=(sx+ex)/2;
+   return {d:'M'+sx+' '+ay+' C'+mid+' '+ay+' '+mid+' '+by+' '+ex+' '+by,labelX:mid,labelY:(ay+by)/2-10};
+  }
+  if(b.band===a.band+1&&b.rank===a.rank+1){
+   // Last column joins the first column of the next, reversed band on
+   // its outer side. Both ports face this gutter; direction follows source→target.
+   const sx=edgePoint(a,a.dir),ex=edgePoint(b,a.dir),gutterOffset=geometry.wrapOffsets.get(index)??24,gx=a.dir===1?geometry.right+gutterOffset:M-gutterOffset;
+   return {d:'M'+sx+' '+ay+' H'+gx+' V'+by+' H'+ex,labelX:gx,labelY:(ay+by)/2-7};
+  }
+  if(a.rank===b.rank&&a.row===b.row&&a.band===b.band){
+   const sx=a.x+W,ex=a.x+W,gx=sx+off+14,gy=a.y+H+off;
+   return {d:'M'+sx+' '+ay+' H'+gx+' V'+gy+' H'+(a.x+W/2)+' V'+(a.y+H),labelX:gx,labelY:gy-6};
+  }
+  if(a.band===b.band){
+   // Same-band skip/back edge runs between node rows, then enters target
+   // from below. No apparent extra connection or fabricated edge.
+   const sx=a.x+W/2,ex=b.x+W/2,sy=a.y+H,ty=b.y+H,channel=Math.max(a.y,b.y)+H+off;
+   if(a.row===b.row)return {d:'M'+sx+' '+sy+' V'+channel+' H'+ex+' V'+ty,labelX:(sx+ex)/2,labelY:channel-6};
+  }
+  // General cross-row/cross-band route through an outer track gutter.
+  // Horizontal segments use empty row channels; vertical segments are outside all cards.
+  const sx=a.x+W/2,ex=b.x+W/2,sy=a.y+H,ty=b.y,startY=sy+off,endY=b.y-off-10;
+  const dir=a.dir,gx=dir===1?geometry.right+off:M-off;
+  return {d:'M'+sx+' '+sy+' V'+startY+' H'+gx+' V'+endY+' H'+ex+' V'+ty,labelX:gx,labelY:(startY+endY)/2-6};
+ }
+ // Compute geometry of the actual SVG paths. Cubic segments are flattened
+ // deterministically to <=0.25 world px; no graph-only crossing proxy.
+ const EPS=1e-7;
+ const cross=(a,b)=>a[0]*b[1]-a[1]*b[0],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+ const dist=(a,b)=>Math.hypot(...sub(a,b)),mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+ function polyline(d){
+  const t=d.match(/[MCHV]|-?\d+(?:\.\d+)?/g),p=[];let x=0,y=0;
+  function cubic(a,b,c,d,depth){
+   const ab=mid(a,b),bc=mid(b,c),cd=mid(c,d),abc=mid(ab,bc),bcd=mid(bc,cd),center=mid(abc,bcd);
+   const chord=sub(d,a),len=dist(a,d);
+   const flat=len>EPS&&[b,c].every(q=>Math.abs(cross(sub(q,a),chord))/len<=.2&&dot(sub(q,a),chord)>=0&&dot(sub(q,d),chord)<=0);
+   if(depth>=12||flat){p.push(d);return;}
+   cubic(a,ab,abc,center,depth+1);cubic(center,bcd,cd,d,depth+1);
+  }
+  for(let i=0;i<t.length;){const cmd=t[i++];if(cmd==='M'){x=+t[i++];y=+t[i++];p.push([x,y]);}else if(cmd==='H'){x=+t[i++];p.push([x,y]);}else if(cmd==='V'){y=+t[i++];p.push([x,y]);}else if(cmd==='C'){const b=[+t[i++],+t[i++]],c=[+t[i++],+t[i++]],d=[+t[i++],+t[i++]];cubic([x,y],b,c,d,0);[x,y]=d;}}
+  return p.filter((v,i)=>!i||dist(v,p[i-1])>EPS);
+ }
+ const box=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
+ const intersects=(a,b)=>a[0]<=b[2]+EPS&&a[2]>=b[0]-EPS&&a[1]<=b[3]+EPS&&a[3]>=b[1]-EPS;
+ function intersection(a,b,c,d){
+  if(!intersects(box(a,b),box(c,d)))return null;
+  const r=sub(b,a),s=sub(d,c),v=sub(c,a),den=cross(r,s);
+  if(Math.abs(den)<EPS){
+   if(Math.abs(cross(v,r))>EPS)return null;
+   const r2=dot(r,r),t=dot(v,r)/r2,u=dot(sub(d,a),r)/r2,lo=Math.max(0,Math.min(t,u)),hi=Math.min(1,Math.max(t,u));
+   if(hi<lo-EPS)return null;
+   return hi-lo>EPS?{overlap:(hi-lo)*Math.sqrt(r2)}:{point:[a[0]+lo*r[0],a[1]+lo*r[1]]};
+  }
+  const t=cross(v,s)/den,u=cross(v,r)/den;
+  return t>=-EPS&&t<=1+EPS&&u>=-EPS&&u<=1+EPS?{point:[a[0]+t*r[0],a[1]+t*r[1]]}:null;
+ }
+ function hitsRect(a,b,r){
+  if(!intersects(box(a,b),r))return false;
+  const inside=p=>p[0]>r[0]+EPS&&p[0]<r[2]-EPS&&p[1]>r[1]+EPS&&p[1]<r[3]-EPS;
+  if(inside(a)||inside(b)||inside(mid(a,b)))return true;
+  // Clip segment against the open rectangle (boundary-only contact is OK).
+  let lo=0,hi=1;
+  for(let k=0;k<2;k++){const v=b[k]-a[k],min=r[k]+EPS,max=r[k+2]-EPS;if(Math.abs(v)<EPS){if(a[k]<=min||a[k]>=max)return false;}else{const t=(min-a[k])/v,u=(max-a[k])/v;lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));}}
+  return hi-lo>EPS;
+ }
+ function measure(graph,geometry,wrapped){
+  let crossings=0,overlap=0,stations=0,labels=0,bends=0,length=0;
+  const rects=[...geometry.positions].map(([id,p])=>({id,rect:[p.x,p.y,p.x+W,p.y+H]}));
+  const paths=graph.edges.map((e,i)=>{
+   const r=route(geometry.positions.get(e.from),geometry.positions.get(e.to),i,geometry,wrapped),p=polyline(r.d);
+   const shown=e.label.includes(' — ')?e.label.split(' — ').at(-1):e.label,text=shown.length>15?shown.slice(0,14)+'…':shown;
+   // Conservative nominal text bounds, independent of installed system font.
+   const w=[...text].length*7+4,label=text?[r.labelX-w/2,r.labelY-12,r.labelX+w/2,r.labelY+4]:null;
+   const seg=p.slice(1).map((b,j)=>[p[j],b]);
+   length+=seg.reduce((n,[a,b])=>n+dist(a,b),0);bends+=(r.d.match(/[HV]/g)||[]).length;
+   for(const {rect} of rects){if(seg.some(([a,b])=>hitsRect(a,b,rect)))stations++;if(label&&intersects(label,rect))labels++;}
+   return {e,p,seg,label};
+  });
+  for(let i=0;i<paths.length;i++)for(let j=0;j<i;j++){
+   const a=paths[i],b=paths[j],points=[];
+   const common=[a.e.from,a.e.to].filter(id=>id===b.e.from||id===b.e.to);
+   const endpoint=(p,path,id)=>(path.e.from===id&&dist(p,path.p[0])<EPS)||(path.e.to===id&&dist(p,path.p.at(-1))<EPS);
+   for(const [p,q] of a.seg)for(const [r,s] of b.seg){
+    const hit=intersection(p,q,r,s);if(!hit)continue;
+    if(hit.overlap){overlap+=hit.overlap;continue;}
+    if(common.some(id=>endpoint(hit.point,a,id)&&endpoint(hit.point,b,id)))continue;
+    if(!points.some(p=>dist(p,hit.point)<.25))points.push(hit.point);
+   }
+   crossings+=points.length;
+   if(a.label&&b.label&&intersects(a.label,b.label))labels++;
+   if(a.label&&b.seg.some(([p,q])=>hitsRect(p,q,a.label)))labels++;
+   if(b.label&&a.seg.some(([p,q])=>hitsRect(p,q,b.label)))labels++;
+  }
+  return {crossings,overlap:Math.round(overlap*100)/100,stations,labels,bends,length:Math.round(length)};
+ }
+ // Preserve ranks, bands, direction and every edge. Explore bounded
+ // deterministic row orders only; accept strictly fewer geometric crossings
+ // with no extra overlapping track, station or label obstruction.
+ function optimize(graph,width,wrapped){
+  const original=layout(graph,width,wrapped);
+  if(graph.nodes.length>100||graph.edges.length>120)return {geometry:original,reason:'limit'};
+  const before=measure(graph,original,wrapped);
+  if(!before.crossings)return {geometry:original,before,after:before,reason:'unchanged'};
+  const groups=new Map(),incoming=new Map(),outgoing=new Map();
+  for(const [id,p] of original.positions){if(!groups.has(p.rank))groups.set(p.rank,[]);groups.get(p.rank).push(id);}
+  for(const e of graph.edges){if(!incoming.has(e.to))incoming.set(e.to,[]);incoming.get(e.to).push(e.from);if(!outgoing.has(e.from))outgoing.set(e.from,[]);outgoing.get(e.from).push(e.to);}
+  let best=original,after=before,bestOrder=groups,budget=Math.min(24,Math.max(4,Math.floor(57600/Math.max(1,graph.edges.length**2))));
+  const tuple=m=>[m.crossings,m.overlap,m.stations,m.labels,m.bends,m.length];
+  function better(a,b){const aa=tuple(a),bb=tuple(b);for(let i=0;i<aa.length;i++)if(aa[i]!==bb[i])return aa[i]<bb[i];return false;}
+  function attempt(order){
+   if(budget--<=0)return;
+   const geometry=layout(graph,width,wrapped,order);
+   const m=measure(graph,geometry,wrapped);
+   if(m.crossings<before.crossings&&m.overlap<=before.overlap&&m.stations<=before.stations&&m.labels<=before.labels&&better(m,after)){best=geometry;after=m;bestOrder=order;}
+  }
+  const clone=groups=>new Map([...groups].map(([k,v])=>[k,[...v]]));
+  for(const [reverse,neighbors] of [[false,incoming],[true,outgoing],[false,outgoing],[true,incoming]]){
+   const order=clone(groups),rows=new Map([...original.positions].map(([id,p])=>[id,p.row]));
+   const ranks=[...order.keys()].sort((a,b)=>reverse?b-a:a-b);
+   for(const rank of ranks){const ids=order.get(rank),average=id=>{const ns=neighbors.get(id)||[];return ns.length?ns.reduce((sum,n)=>sum+rows.get(n),0)/ns.length:rows.get(id);};ids.sort((a,b)=>average(a)-average(b));ids.forEach((id,i)=>rows.set(id,i));}
+   attempt(order);
+  }
+  // Adjacent swaps from the best available order, no random or global search.
+  for(const rank of [...groups.keys()].sort((a,b)=>a-b)){for(let i=0;i<groups.get(rank).length-1&&budget>0;i++){const order=clone(bestOrder),ids=order.get(rank);[ids[i],ids[i+1]]=[ids[i+1],ids[i]];attempt(order);}}
+  return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
+ }
+ return {layout,route,measure,optimize,polyline,W,H,PX,PY};
+});

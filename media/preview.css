@@ -48,3 +48,6 @@ body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; 
 .hierarchy-heading{display:block;margin:5px 0}
 .hierarchy-canvas{height:420px;overflow:hidden;position:relative}
 .hierarchy-nested{margin-left:8px}
+
+#focus-parent[hidden]{display:none}
+#location{overflow-wrap:anywhere}

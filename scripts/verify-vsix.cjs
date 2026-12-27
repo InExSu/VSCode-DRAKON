@@ -12,6 +12,7 @@ const output = path.join(ROOT,'dist',pkg.name+'-'+pkg.version+'.vsix');
 const runtime = [
   'package.json','src/diagram.js','src/extension.js','src/html.js','src/hierarchy.js',
   'media/preview.js','media/preview.css','media/vendor/drakonwidget.js',
+  'src/railway-graph.js','media/railway-layout.js','media/railway-view.js','media/railway.css','media/railway-LICENSE.txt','media/railway-NOTICE.md',
   'media/vendor/NOTICE.md','media/vendor/UNLICENSE',
   'assets/drakon-hero.png','assets/icon.png','assets/NOTICE.md'
 ];
@@ -83,6 +84,7 @@ function validateEntries(entries) {
   assert.equal(m.contributes.customEditors[0].viewType,'inexsu.drakonPreview');
   assert.deepEqual(m.contributes.customEditors[0].selector.map(x=>x.filenamePattern),
     ['*.drakon','*.drakon.json']);
+  assert.deepEqual(m.contributes.customEditors[1],{viewType:'inexsu.drakonDslPreview',displayName:'DRAKON Preview',selector:[{filenamePattern:'*.dsl'}],priority:'option'});
   assert.equal(m.license,'MIT');
   assert.equal(m.icon,'assets/icon.png');
   assert.equal(sha256(entries.get('extension/assets/drakon-hero.png')), '40f2ab1a6611132bfa156731bb9a439f444e5d6cb759f25866aa2650450c75c0');

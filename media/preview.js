@@ -5,9 +5,9 @@
   const area = byId('area'), message = byId('message'), status = byId('status'), title = byId('title');
   const warning = byId('warning'), notes = byId('notes'), notesBody = byId('notes-body');
   let notesData, hoveredId, viewMode='diagram', themeMode='auto', valid=false;
-  let sourceText, renderedError=true;
+  let sourceText, renderedError=true,rootGraph,rootRailwayError,rootError,dsl=false,focus=[];
   const hierarchyArea=byId('hierarchy');
-  let hierarchy, rootToggles=new Map();
+  let hierarchy, rootToggles=new Map(),childWidgets=new Map();
   const expanded=new Set();
   const sourceView=byId('source-text'), themeSelect=byId('theme');
   const controls = ['minus','reset','plus','home'].map(byId);
@@ -41,23 +41,60 @@
     startEditContent(){}, showContextMenu(){},
     getCursorForItem(primitive){hoveredId=primitive?.type==='header'?null:primitive?.id;return rootToggles.has(String(primitive?.id))?'pointer':'grab';},
     onItemClick(primitive){rootToggles.get(String(primitive?.id))?.();},
-    onZoomChanged(value){zoom=value; byId('reset').textContent=Math.round(value/100)+'%';},
+    onZoomChanged(value){zoom=value;if(viewMode==='diagram'&&!focus.length)byId('reset').textContent=Math.round(value/100)+'%';},
     theme:semanticTheme(effectiveTheme())
   };
   const setStatus = value => { status.textContent = value; };
-  const enable = value => { valid=value; for (const b of controls) b.disabled = !valid || viewMode!=='diagram'; };
+  function location(){
+    let machine=hierarchy?.root,entry=hierarchy?.machines?.[machine],trail=machine?[machine]:[],path=[];
+    for(const id of focus){
+      const link=entry?.calls?.[id];
+      if(!link||link.error||trail.includes(link.machine)||!hierarchy.machines[link.machine]||trail.length>=16)break;
+      machine=link.machine;entry=hierarchy.machines[machine];trail.push(machine);path.push(id);
+    }
+    focus=path;
+    const root=!path.length;
+    const calls=Object.entries(entry?.calls||{}).filter(([,c])=>c.machine&&!trail.includes(c.machine)&&hierarchy.machines[c.machine]&&trail.length<16).map(([id,c])=>({id,...c}));
+    return {key:JSON.stringify([hierarchy?.root||'',...path]),trail,path,hasParent:!root,calls,
+      graph:entry?.graph||(root?rootGraph:undefined),error:entry?.railwayError||(root?rootRailwayError||rootError:undefined),
+      text:root?sourceText:entry?.sourceText};
+  }
+  function setFocus(path,scroll=false){
+    focus=[...path];const loc=location();
+    for(let i=1;i<=loc.path.length;i++)expanded.add(hierarchy.root+'/'+loc.path.slice(0,i).join('/'));
+    updateView();
+    if(viewMode==='diagram'&&scroll){renderHierarchy();scrollFocus();}
+  }
+  function scrollFocus(){
+    if(!focus.length){byId('viewport').scrollTop=0;return;}
+    if(focus.length){
+      const key=hierarchy.root+'/'+focus.join('/');
+      [...hierarchyArea.querySelectorAll('.hierarchy-card')].find(c=>c.dataset.path===key)?.scrollIntoView({block:'nearest'});
+    }
+  }
+  const railway=createRailwayView({onNavigate:id=>setFocus([...focus,id]),onBack:()=>setFocus(focus.slice(0,-1)),onZoomChanged:scale=>{if(viewMode==='railway')byId('reset').textContent=Math.round(scale*100)+'%';}});
+  const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; };
   function updateView() {
-    const json=viewMode==='json';
-    area.classList.toggle('not-visible',json);
-    area.setAttribute('aria-hidden',String(json));
+    const json=viewMode==='json',rail=viewMode==='railway',diagramView=viewMode==='diagram';
+    const loc=location();
+    area.classList.toggle('not-visible',!diagramView);
+    area.setAttribute('aria-hidden',String(!diagramView));
     sourceView.hidden=!json;
-    const text=typeof sourceText==='string'?sourceText:'Исходный текст недоступен.';
+    byId('railway-panel').hidden=!rail;
+    byId('location').textContent=loc.trail.join(' / ');
+    byId('focus-parent').hidden=!loc.hasParent||rail;
+    const text=typeof loc.text==='string'?loc.text:'Исходный текст недоступен.';
     if(sourceView.textContent!==text)sourceView.textContent=text;
-    hierarchyArea.hidden=json||!hierarchy||renderedError;
+    hierarchyArea.hidden=!diagramView||!hierarchy||renderedError||dsl;
     byId('viewport').classList.toggle('has-hierarchy',!hierarchyArea.hidden);
-    message.hidden=json || !renderedError;
-    byId('diagram-view').setAttribute('aria-pressed',String(!json));
+    message.hidden=!diagramView||!renderedError;
+    warning.hidden=!diagramView||!warning.textContent;
+    notes.hidden=!diagramView||!notesBody.childElementCount;
+    byId('diagram-view').setAttribute('aria-pressed',String(diagramView));
+    byId('railway-view').setAttribute('aria-pressed',String(rail));
     byId('json-view').setAttribute('aria-pressed',String(json));
+    if(rail){railway.show(loc.graph,loc,loc.error||(!loc.graph?'Железнодорожная проекция недоступна.':undefined));byId('reset').textContent=Math.round(railway.getScale()*100)+'%';}
+    else byId('reset').textContent=Math.round((focusedWidget()?.getZoom()||zoom)/100)+'%';
     enable(valid);
   }
   function applyTheme() {
@@ -70,8 +107,8 @@
   }
   const noEdit = {stop(){},pushEdit(){}};
   function renderHierarchy(){
-    hierarchyArea.replaceChildren();rootToggles=new Map();
-    if(!hierarchy||viewMode==='json')return;
+    hierarchyArea.replaceChildren();rootToggles=new Map();childWidgets=new Map();
+    if(!hierarchy||viewMode!=='diagram'||dsl)return;
     function note(parent,text){const p=document.createElement('p');p.className='hierarchy-note';p.textContent=text;parent.append(p);}
     if(hierarchy.error){note(hierarchyArea,hierarchy.error);return;}
     note(hierarchyArea,'Вставки · нажмите на иконку схемы или раскройте соответствующий блок');
@@ -84,7 +121,7 @@
         const card=document.createElement('section'),button=document.createElement('button'),body=document.createElement('div');
         card.className='hierarchy-card';button.className='hierarchy-disclosure';body.className='hierarchy-body';
         card.append(button,body);parent.append(card);
-        const p=key+'/'+id;
+        const p=key+'/'+id;card.dataset.path=p;
         const problem=link.error||(!hierarchy.machines[link.machine]?'Дочерняя схема отсутствует':ancestors.includes(link.machine)?'Циклическая ссылка: '+link.machine:null);
         const text=link.label+' · '+(link.machine||'не разрешено');
         function setOpen(open,scroll=false){
@@ -92,6 +129,7 @@
           button.textContent=(open?'− ':'+ ')+text;
           if(!open){
             for(const item of [...expanded])if(item===p||item.startsWith(p+'/'))expanded.delete(item);
+            for(const key of childWidgets.keys())if(key===p||key.startsWith(p+'/'))childWidgets.delete(key);
             return;
           }
           expanded.add(p);
@@ -103,16 +141,20 @@
           body.append(heading,canvas,nested);
           const childToggles=cards(nested,link.machine,[...ancestors,link.machine],p);
           const childConfig={...config,canSelect:true,theme:semanticTheme(effectiveTheme()),
-            onZoomChanged(){},getCursorForItem(prim){return childToggles.has(String(prim?.id))?'pointer':'grab';},
+            onZoomChanged(value){if(viewMode==='diagram'&&hierarchy?.root+'/'+focus.join('/')===p)byId('reset').textContent=Math.round(value/100)+'%';},getCursorForItem(prim){return childToggles.has(String(prim?.id))?'pointer':'grab';},
             onItemClick(prim){childToggles.get(String(prim?.id))?.();}};
           try{
             const w=createDrakonWidget(),{preview,...diagram}=target.diagram;
-            canvas.append(w.render(Math.max(1,Math.floor(canvas.getBoundingClientRect().width)),420,childConfig));
+            childWidgets.set(p,w);canvas.append(w.render(Math.max(1,Math.floor(canvas.getBoundingClientRect().width)),420,childConfig));
             Promise.resolve(w.setDiagram('preview',diagram,noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
           }catch(e){note(body,e.message);}
           if(scroll)card.scrollIntoView({block:'nearest'});
         }
-        function toggle(){setOpen(button.getAttribute('aria-expanded')!=='true',true);}
+        function toggle(){const open=button.getAttribute('aria-expanded')!=='true';setOpen(open,true);
+          const path=p.split('/').slice(1);
+          if(open&&!problem){focus=path;updateView();}
+          else if(!open&&path.every((id,i)=>focus[i]===id)&&focus.length>=path.length){focus=path.slice(0,-1);updateView();}
+        }
         button.addEventListener('click',toggle);toggles.set(id,toggle);
         setOpen(expanded.has(p));
       }
@@ -142,7 +184,7 @@
     if (notes.hidden) notes.open=false;
   }
   const errorView = reason => {
-    area.replaceChildren(); widget = undefined; current = undefined; hierarchy=undefined; renderHierarchy(); updateNotes();
+    area.replaceChildren(); widget = undefined; current = undefined; hierarchy=undefined;focus=[]; renderHierarchy(); updateNotes();
     title.textContent = 'Схема ДРАКОН';
     message.textContent = 'Схема не может быть показана.\n' + reason + '\nИсправьте исходный файл и сохраните его.';
     renderedError=true; setStatus('Ошибка'); enable(false); updateView();
@@ -157,10 +199,11 @@
     try { area.replaceChildren(widget.render(...measure(),config)); widget.redraw(); }
     catch(error){errorView(error.message);}
   }
+  function focusedWidget(){return focus.length?childWidgets.get(hierarchy?.root+'/'+focus.join('/')):widget;}
   function updateZoom(value) {
-    if (!widget || !current) return;
-    zoom=Math.max(2500,Math.min(40000,value)); widget.setZoom(zoom);
-    byId('reset').textContent=Math.round(zoom/100)+'%';
+    const target=focusedWidget();if(!target||!current)return;
+    const z=Math.max(2500,Math.min(40000,value));target.setZoom(z);
+    if(!focus.length)zoom=z;byId('reset').textContent=Math.round(z/100)+'%';
   }
   async function renderLatest() {
     if (running) return;
@@ -170,9 +213,19 @@
         const doc = pending; pending = undefined;
         if (doc.revision <= renderedRevision) continue;
         renderedRevision = doc.revision;
+        const wasDsl=dsl;dsl=Boolean(doc.dsl);
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;
-        updateView();
+        rootGraph=doc.graph;rootRailwayError=doc.railwayError;rootError=doc.error;
+        if(dsl&&!wasDsl&&viewMode==='diagram')viewMode='railway';
         if (doc.error) { errorView(doc.error); continue; }
+        if(hierarchy?.root!==doc.hierarchy?.root){expanded.clear();focus=[];}
+        hierarchy=doc.hierarchy;location();
+        if(dsl){
+          area.replaceChildren();widget=undefined;current=undefined;updateNotes();renderHierarchy();
+          title.textContent=rootGraph?.title||'ДРАКОН DSL';
+          message.textContent='Для DSL нативная геометрия недоступна. Используйте «Железная дорога» или «Исходник»; автоматическая конвертация не выполняется.';
+          renderedError=true;enable(false);setStatus((rootGraph?.nodes.length||0)+' узлов');updateView();continue;
+        }
         try {
           const initial = !widget;
           const select=Boolean(doc.hierarchy?.machines);
@@ -185,8 +238,7 @@
           const {preview,...diagram}=doc.diagram;
           await widget.setDiagram('preview',diagram,noEdit,false);
           current = diagram;
-          if(hierarchy?.root!==doc.hierarchy?.root)expanded.clear();
-          hierarchy=doc.hierarchy;
+          
           updateNotes(preview,diagram.items);
           title.textContent = doc.diagram.name;
           renderedError=false;
@@ -200,14 +252,15 @@
   }
   enable(false);
   applyTheme(); updateView();
-  for(const [id,mode] of [['diagram-view','diagram'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram')renderHierarchy();});
+  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram'){renderHierarchy();scrollFocus();}});
+  byId('focus-parent').addEventListener('click',()=>setFocus(focus.slice(0,-1),true));
   themeSelect.addEventListener('change',()=>{themeMode=themeSelect.value;applyTheme();});
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
   new MutationObserver(applyTheme).observe(document.body,{attributes:true,attributeFilter:['class']});
-  byId('minus').addEventListener('click',()=>updateZoom(Math.round(zoom/1.25)));
-  byId('plus').addEventListener('click',()=>updateZoom(Math.round(zoom*1.25)));
-  byId('reset').addEventListener('click',()=>updateZoom(10000));
-  byId('home').addEventListener('click',()=>widget?.goHome());
+  byId('minus').addEventListener('click',()=>viewMode==='railway'?railway.zoom(.8):updateZoom(Math.round((focusedWidget()?.getZoom()||zoom)/1.25)));
+  byId('plus').addEventListener('click',()=>viewMode==='railway'?railway.zoom(1.25):updateZoom(Math.round((focusedWidget()?.getZoom()||zoom)*1.25)));
+  byId('reset').addEventListener('click',()=>viewMode==='railway'?railway.reset():updateZoom(10000));
+  byId('home').addEventListener('click',()=>viewMode==='railway'?railway.fit():focusedWidget()?.goHome());
   // Defensive link interception: the model never contains active links, and
   // neither source text nor vendor controls can navigate outside the preview.
   document.addEventListener('click',event=>{

@@ -56,7 +56,7 @@ async function execute(op,value){
     case 'hierarchyText':return frame.locator('#hierarchy').textContent();
     case 'sourceVisible':return frame.locator('#source-text').isVisible();
     case 'source':return frame.locator('#source-text').textContent();
-    case 'json':await frame.getByRole('button',{name:'JSON',exact:true}).click();return true;
+    case 'json':await frame.getByRole('button',{name:'Исходник',exact:true}).click();return true;
     case 'diagram':await frame.getByRole('button',{name:'Схема',exact:true}).click();return true;
     case 'revertIfVisible':{
       const button=page.getByRole('button',{name:'Revert',exact:true});

@@ -3,6 +3,7 @@ const vscode = require('vscode');
 const {randomBytes} = require('node:crypto');
 const {parseDiagram, MAX_SIZE} = require('./diagram');
 const {makeHtml} = require('./html');
+const {parse:parseRailway} = require('./railway-graph');
 const {resolveHierarchy} = require('./hierarchy');
 
 function activate(context) {
@@ -10,6 +11,7 @@ function activate(context) {
   context.subscriptions.push(vscode.window.registerCustomEditorProvider(
     'inexsu.drakonPreview', provider,
     {supportsMultipleEditorsPerDocument:true, webviewOptions:{retainContextWhenHidden:true}}));
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonDslPreview',provider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
 }
 
 class DrakonPreviewProvider {
@@ -21,12 +23,17 @@ class DrakonPreviewProvider {
     let disposed = false, ready = false, revision = 0, timer;
     const same = uri => uri.toString() === document.uri.toString();
     const subscriptions = [];
-    const related=uri=>document.uri.fsPath&&uri.scheme==='file'&&uri.fsPath&&require('node:path').dirname(uri.fsPath)===require('node:path').dirname(document.uri.fsPath)&&/(?:\.drakon(?:\.json)?|\.model\.json|[\\/]hierarchy\.json)$/.test(uri.fsPath);
+    const related=uri=>document.uri.fsPath&&uri.scheme==='file'&&uri.fsPath&&require('node:path').dirname(uri.fsPath)===require('node:path').dirname(document.uri.fsPath)&&/(?:\.drakon(?:\.json)?|\.dsl|\.model\.json|[\\/]hierarchy\.json)$/.test(uri.fsPath);
     const send = async (text,error,version) => {
       if (disposed || !ready || version !== revision) return;
-      let diagram;
-      try { if (!error) diagram = parseDiagram(text); }
+      let diagram,graph,railwayError;
+      const dsl=/\.dsl$/i.test(document.uri.fsPath||document.uri.toString());
+      try { if (!error&&!dsl) diagram = parseDiagram(text); }
       catch (e) { error = e.message; }
+      if(!error){
+        try{if(typeof text!=='string'||text.length>MAX_SIZE)throw Error('Файл слишком большой.');graph=parseRailway(dsl?text:JSON.stringify(diagram),dsl?'.dsl':'.drakon');}
+        catch(e){railwayError=e.message;if(dsl)error=e.message;}
+      }
       // The JSON tab displays exactly this bounded document as inert text.
       // It is never executed, parsed by the webview, or sent outside the editor.
       const sourceText = typeof text === 'string' && text.length <= MAX_SIZE ? text : undefined;
@@ -35,11 +42,11 @@ class DrakonPreviewProvider {
         try{hierarchy=await resolveHierarchy(document.uri.fsPath,diagram,p=>{
           const d=vscode.workspace.textDocuments?.find(x=>x.uri.scheme==='file'&&x.uri.fsPath===p&&x.isDirty);
           return d?.getText();
-        });}catch(e){hierarchy={error:e.message};}
+        },sourceText,graph);}catch(e){hierarchy={error:e.message};}
       }
       if(disposed||version!==revision)return;
-      void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText}
-        : {type:'document',revision:version,diagram,sourceText,hierarchy})).catch(()=>{});
+      void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText,dsl,railwayError}
+        : {type:'document',revision:version,diagram,sourceText,hierarchy,graph,dsl,railwayError})).catch(()=>{});
     };
     const refresh = (disk=false) => {
       if (disposed || !ready) return;

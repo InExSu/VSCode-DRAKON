@@ -1,0 +1,2 @@
+# DRAKON Railway integration
+The structural graph projection (`src/railway-graph.js`) and layout (`media/railway-layout.js`) are from [DRAKON Railway v0.1.3](https://github.com/InExSu/VS-Code_DRAKON-2-RailWay/tree/ef06be20fe53dec3b6ad97be4fce3e78bb15cec8), MIT. The original license is included in railway-LICENSE.txt. The integrated view adapts its renderer to DRAKON Preview's single editor and existing hierarchy and theme. No new runtime dependencies.

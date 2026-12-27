@@ -3,16 +3,18 @@ const fs=require('node:fs/promises');
 const {constants}=require('node:fs');
 const path=require('node:path');
 const {parseDiagram,MAX_SIZE}=require('./diagram');
+const {parse:parseRailway}=require('./railway-graph');
 const nameOK=s=>typeof s==='string'&&/^[a-z][a-z0-9_]*$/.test(s);
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const MAX_FILES=64, MAX_TOTAL=4*1024*1024;
 // Local sibling files only. No manifest-supplied pathname, symlinks, sockets,
 // network URI, shell, code snippets or model expressions are evaluated.
-async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined){
-  if(!rootPath||!Object.values(rootDiagram.items).some(n=>n.type==='insertion'))return undefined;
+async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined,rootSource,rootGraph){
+  const dsl=typeof rootPath==='string'&&rootPath.endsWith('.dsl');
+  if(!rootPath||!(dsl?rootGraph?.nodes.some(n=>n.calls.length):rootDiagram&&Object.values(rootDiagram.items).some(n=>n.type==='insertion')))return undefined;
   if(typeof constants.O_NOFOLLOW!=='number')return {error:'Безопасное раскрытие ссылок в этой ОС пока недоступно.'};
   const dir=await fs.realpath(path.dirname(rootPath));
-  const root=path.basename(rootPath).replace(/\.drakon(?:\.json)?$/,'');
+  const root=path.basename(rootPath).replace(/(?:\.drakon(?:\.json)?|\.dsl)$/,'');
   if(!nameOK(root))return undefined;
   let remaining=MAX_TOTAL;
   async function read(filename){
@@ -28,7 +30,8 @@ async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined){
       else{
         const bytes=Buffer.alloc(stat.size+1);
         const {bytesRead}=await handle.read(bytes,0,bytes.length,0);
-        if(bytesRead>stat.size)throw Error('Файл изменился при чтении');
+        const after=await handle.stat();
+        if(bytesRead!==stat.size||after.size!==stat.size||after.mtimeMs!==stat.mtimeMs||after.ctimeMs!==stat.ctimeMs)throw Error('Файл изменился при чтении');
         out=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,bytesRead));
       }
       remaining-=Buffer.byteLength(out);
@@ -44,15 +47,23 @@ async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined){
       !manifest.machines.includes(manifest.root)||!manifest.machines.includes(root))
     return {error:'Неподдерживаемый hierarchy.json: ожидается формат 1 и список машин.'};
   const allowed=new Set(manifest.machines), machines=Object.create(null), failures=new Map();
-  async function load(name,diagram){
+  async function load(name,diagram,sourceText,graph){
     if(Object.hasOwn(machines,name))return;
-    const entry={diagram,calls:Object.create(null)};machines[name]=entry;
+    const entry={diagram,sourceText,calls:Object.create(null)};machines[name]=entry;
+    try{entry.graph=graph||parseRailway(JSON.stringify(diagram),'.drakon');}
+    catch(e){entry.railwayError=e.message;}
     let model;
     try{model=JSON.parse(await read(name+'.model.json'));}
     catch(e){entry.error='Модель '+name+': '+e.message;return;}
     const calls=object(model.calls)?model.calls:{};
-    for(const [id,n] of Object.entries(diagram.items)){
-      if(n.type!=='insertion')continue;
+    if(entry.graph?.profile==='modes'){
+      if(entry.graph.nodes.some(n=>n.id===model.initialMode)){entry.graph.entry=[model.initialMode];entry.graph.note='Initial mode from sibling model contract; calls are structural, not executed.';}
+      else entry.railwayError='Некорректный initialMode: '+name;
+    }
+    const insertions=dsl
+      ? [...new Set(graph.nodes.flatMap(n=>n.calls))].map((label,i)=>['call'+i,{type:'insertion',content:label}])
+      : Object.entries(diagram.items).filter(([,n])=>n.type==='insertion');
+    for(const [id,n] of insertions){
       const c=Object.hasOwn(calls,n.content)?calls[n.content]:null;
       const label=n.content;
       if(!object(c)||!nameOK(c.machine)||!allowed.has(c.machine)){
@@ -61,12 +72,12 @@ async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined){
       entry.calls[id]={label,machine:c.machine};
       if(failures.has(c.machine)){entry.calls[id].error=failures.get(c.machine);continue;}
       if(!Object.hasOwn(machines,c.machine)){
-        try{await load(c.machine,parseDiagram(await read(c.machine+'.drakon')));}
+        try{const source=await read(c.machine+(dsl?'.dsl':'.drakon'));await load(c.machine,dsl?undefined:parseDiagram(source),source,dsl?parseRailway(source,'.dsl'):undefined);}
         catch(e){entry.calls[id].error='Не удалось открыть '+c.machine+': '+e.message;failures.set(c.machine,entry.calls[id].error);}
       }
     }
   }
-  await load(root,rootDiagram);
+  await load(root,rootDiagram,rootSource,rootGraph);
   return {root,machines};
 }
 module.exports={resolveHierarchy};

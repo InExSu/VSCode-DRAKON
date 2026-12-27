@@ -31,7 +31,8 @@ async function run(){
       const files={
         '/media/vendor/drakonwidget.js':'media/vendor/drakonwidget.js',
         '/media/preview.js':'media/preview.js',
-        '/media/preview.css':'media/preview.css'
+        '/media/preview.css':'media/preview.css',
+        '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-view.js':'media/railway-view.js'
       };
       const p=url.startsWith(ORIGIN)?files[url.slice(ORIGIN.length)]:null;
       if (p) return route.fulfill({contentType:p.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,p))});
@@ -205,7 +206,9 @@ async function run(){
     await page.getByRole('button',{name:'+ stock · order',exact:true}).click();
     assert.match(await page.locator('#hierarchy').textContent(),/Циклическая ссылка/);
     assert.equal(await page.locator('.hierarchy-canvas').count(),1);
-    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
+    assert.equal(await page.locator('#source-text').textContent(),hierarchy.machines.fulfillment.sourceText);
+    await page.locator('#focus-parent').click();
     assert.equal(await page.locator('#source-text').textContent(),hierarchySource);
     assert.ok(await page.locator('#hierarchy').isHidden());
     await page.getByRole('button',{name:'Схема',exact:true}).click();
@@ -241,7 +244,7 @@ async function run(){
     const modified=JSON.parse(fixture('minimal'));modified.name='Агент сохранил новую схему';
     modified.items['2'].content=modified.name;modified.items['4'].content='Новый шаг';
     await show('external-update',JSON.stringify(modified),'Новый шаг');
-    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.equal(await page.locator('#source-text').textContent(),JSON.stringify(modified));
     assert.ok(await page.locator('#source-text').isVisible());
     assert.ok(await page.getByRole('button',{name:'Увеличить'}).isDisabled());
@@ -264,7 +267,7 @@ async function run(){
     assert.equal(await page.locator('#area canvas').count(),0);
     assert.match(await page.locator('#message').textContent(),/Некорректный JSON/);
     assert.ok(await page.getByRole('button',{name:'Увеличить'}).isDisabled());
-    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.equal(await page.locator('#source-text').textContent(),'{broken');
     assert.ok(await page.locator('#message').isHidden());
     await page.getByRole('button',{name:'Схема',exact:true}).click();
@@ -282,7 +285,7 @@ async function run(){
     assert.match(await page.locator('#notes-body').textContent(),/<script>window.pwned=1<\/script>/);
     assert.match(await page.locator('#notes-body').textContent(),/<img src=https:/);
     await page.locator('#notes summary').click();
-    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.equal(await page.locator('#source-text').textContent(),JSON.stringify(attack));
     assert.equal(await page.locator('#source-text img').count(),0);
     await page.getByRole('button',{name:'Схема',exact:true}).click();
@@ -299,8 +302,8 @@ async function run(){
     checked('Resize rerenders');
     await page.setViewportSize({width:390,height:650});
     await page.waitForFunction(()=>document.querySelector('#area canvas').width<=390);
-    assert.ok(await page.getByRole('button',{name:'JSON',exact:true}).isVisible());
-    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    assert.ok(await page.getByRole('button',{name:'Исходник',exact:true}).isVisible());
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.ok(await page.locator('#source-text').isVisible());
     await page.getByRole('button',{name:'Схема',exact:true}).click();
     checked('Narrow split editor keeps view controls usable');

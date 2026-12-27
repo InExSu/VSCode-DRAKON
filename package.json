@@ -23,7 +23,8 @@
   },
   "main": "./src/extension.js",
   "activationEvents": [
-    "onCustomEditor:inexsu.drakonPreview"
+    "onCustomEditor:inexsu.drakonPreview",
+    "onCustomEditor:inexsu.drakonDslPreview"
   ],
   "contributes": {
     "customEditors": [
@@ -39,6 +40,16 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "inexsu.drakonDslPreview",
+        "displayName": "DRAKON Preview",
+        "selector": [
+          {
+            "filenamePattern": "*.dsl"
+          }
+        ],
+        "priority": "option"
       }
     ]
   },
