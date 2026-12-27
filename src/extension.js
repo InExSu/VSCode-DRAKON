@@ -5,6 +5,7 @@ const {parseDiagram, MAX_SIZE} = require('./diagram');
 const {makeHtml} = require('./html');
 const {parse:parseRailway} = require('./railway-graph');
 const {resolveHierarchy} = require('./hierarchy');
+const {decodePng,savePngFile}=require('./png');
 
 function activate(context) {
   const provider = new DrakonPreviewProvider(context.extensionUri);
@@ -20,7 +21,7 @@ class DrakonPreviewProvider {
     const {webview} = panel;
     const media = vscode.Uri.joinPath(this.extensionUri,'media');
     webview.options = {enableScripts:true,localResourceRoots:[media],enableCommandUris:false};
-    let disposed = false, ready = false, revision = 0, timer;
+    let disposed = false, ready = false, revision = 0, timer, savingPng=false;
     const same = uri => uri.toString() === document.uri.toString();
     const subscriptions = [];
     const related=uri=>document.uri.fsPath&&uri.scheme==='file'&&uri.fsPath&&require('node:path').dirname(uri.fsPath)===require('node:path').dirname(document.uri.fsPath)&&/(?:\.drakon(?:\.json)?|\.dsl|\.model\.json|[\\/]hierarchy\.json)$/.test(uri.fsPath);
@@ -66,9 +67,29 @@ class DrakonPreviewProvider {
         }
       },80);
     };
+    async function exportPng(message){
+      if(!ready||disposed)return;
+      if(savingPng)return;
+      savingPng=true;
+      let result={type:'pngSaved',ok:false};
+      try{
+        if(!['diagram','railway'].includes(message.view)||Object.keys(message).some(k=>!['type','view','data'].includes(k)))throw Error('Недопустимая команда PNG');
+        const bytes=decodePng(message.data);
+        const base=require('node:path').posix.basename(document.uri.path||'diagram').replace(/(?:\.drakon(?:\.json)?|\.dsl)$/i,'');
+        const defaultUri=document.uri.scheme==='file'?vscode.Uri.joinPath(document.uri,'..',base+'-'+message.view+'.png'):undefined;
+        const uri=await vscode.window.showSaveDialog({defaultUri,filters:{PNG:['png']},saveLabel:'Сохранить PNG'});
+        if(!uri||disposed)result.cancelled=true;
+        else{
+          if(uri.scheme!=='file')throw Error('Выберите локальный PNG-файл');
+          await savePngFile(uri.fsPath,bytes);result.ok=true;
+        }
+      }catch(e){result.error=e.message;}
+      finally{savingPng=false;if(!disposed)void Promise.resolve(webview.postMessage(result)).catch(()=>{});}
+    }
     subscriptions.push(webview.onDidReceiveMessage(message=>{
       if (message?.type === 'ready') { ready = true; refresh(); }
-      // No bridge for writes, execution, URLs, clipboard or commands.
+      else if(message?.type==='savePng')void exportPng(message);
+      // No source writes, execution, URLs, clipboard or arbitrary commands.
     }));
     subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{
       if (same(event.document.uri)) refresh();

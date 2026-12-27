@@ -188,6 +188,20 @@ async function run(){
     await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'DSL Snake');
     await ui.call('railPress','Выпрямить');assert.deepEqual(await ui.call('railEdges'),longEdges);assert.equal(await fs.readFile(long,'utf8'),longSource);
     console.log('DESKTOP OK optional DSL, exact text, native unavailable message, child hierarchy, long Snake and restoration');
+    const neutral=path.join(work,'snake-branches.drakon'),neutralSource=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/snake-branches.drakon'),'utf8');
+    await fs.writeFile(neutral,neutralSource);await vscode.commands.executeCommand('vscode.open',vscode.Uri.file(neutral));
+    await activePreview(vscode.Uri.file(neutral));await ui.call('find','Маршрут обработки');
+    const pngNative=path.join(work,'native-export.png'),pngRail=path.join(work,'snake-export.png');
+    await ui.call('savePng',null);await until(async()=>/отменено/.test(await ui.call('pngStatus')),'cancel export without write');
+    await ui.call('savePng',pngNative);await until(async()=>/PNG сохранён/.test(await ui.call('pngStatus')),'native PNG saved through actual dialog');
+    await ui.call('railway');await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'neutral Snake');
+    await ui.call('savePng',pngRail);await until(async()=>/PNG сохранён/.test(await ui.call('pngStatus')),'Snake PNG saved through actual dialog');
+    for(const png of [pngNative,pngRail]){
+      const bytes=await fs.readFile(png);assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.ok(bytes.length>1000);
+      assert.ok(bytes.readUInt32BE(16)>100&&bytes.readUInt32BE(20)>100);
+    }
+    assert.equal(await fs.readFile(neutral,'utf8'),neutralSource,'PNG exports never modify source');
+    console.log('DESKTOP OK actual Native and Snake PNG Save dialogs, cancellation and source unchanged');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }
 }

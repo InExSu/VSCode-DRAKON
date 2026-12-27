@@ -54,11 +54,11 @@ async function run(){
           });
         }
       };
-      window.renderedTexts=[];window.canvasTextPoints=new WeakMap();
+      window.renderedTexts=[];window.exportedTexts=[];window.canvasTextPoints=new WeakMap();
       window.acquireVsCodeApi=()=>({postMessage:m=>window.hostMessages.push(m)});
       const orig=CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText=function(s,...args){
-        window.renderedTexts.push(String(s));
+        window.renderedTexts.push(String(s));if(!this.canvas.isConnected&&this.canvas.width>100&&this.canvas.height>100)window.exportedTexts.push(String(s));
         const [x,y]=args,pt=this.getTransform().transformPoint({x,y:y-5});
         let points=window.canvasTextPoints.get(this.canvas);
         if(!points){points=new Map();window.canvasTextPoints.set(this.canvas,points);}
@@ -429,6 +429,66 @@ async function run(){
     checked('Parallel guarded tracks remain distinct and keyboard selectable');
 
     assert.deepEqual(unexpected,[]);assert.deepEqual(await page.evaluate(()=>window.hostMessages),[{type:'ready'}]);
+    // PNG is generated from the complete selected machine, independent of
+    // view zoom/pan; decode the actual bytes emitted by the webview.
+    const neutral=fixture('snake-branches'),neutralGraph=parseRailway(neutral,'.drakon'),neutralDiagram=parseDiagram(neutral);
+    await page.setViewportSize({width:1240,height:900});
+    await send({type:'document',revision:++rev,diagram:neutralDiagram,sourceText:neutral,graph:neutralGraph});
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    const save=page.getByRole('button',{name:'Сохранить PNG',exact:true});
+    await page.waitForFunction(()=>!document.querySelector('#save-png').disabled&&document.querySelector('#title').textContent==='Маршрут обработки');
+    await page.locator('#theme').selectOption('light');
+    async function exportPng(view){
+      const previous=await page.evaluate(()=>window.hostMessages.length);
+      await save.click();
+      await page.waitForFunction(n=>window.hostMessages.length===n+1,previous);
+      const m=await page.evaluate(()=>window.hostMessages.at(-1));
+      assert.equal(m.type,'savePng');assert.equal(m.view,view);assert.deepEqual(Object.keys(m).sort(),['data','type','view']);
+      const bytes=require('../src/png').decodePng(m.data);
+      const info=await page.evaluate(async data=>{
+        const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'}));
+        const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+        const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+        const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,background=[...rgba.slice(0,4)];
+        let nonBackground=0;for(let i=0;i<rgba.length;i+=4)if(background.some((v,j)=>rgba[i+j]!==v))nonBackground++;
+        return {w:canvas.width,h:canvas.height,background,nonBackground};
+      },m.data);
+      assert.ok(info.nonBackground>1000&&info.w===bytes.readUInt32BE(16)&&info.h===bytes.readUInt32BE(20));
+      await send({type:'pngSaved',ok:true});await page.waitForFunction(()=>!document.querySelector('#save-png').disabled);
+      return {bytes,info};
+    }
+    const native=await exportPng('diagram');
+    await page.locator('#plus').click();
+    const nativeZoomed=await exportPng('diagram');assert.ok(nativeZoomed.bytes.equals(native.bytes),'same complete native diagram bytes at another zoom');
+    assert.deepEqual(native.info.background,[245,246,248,255]);assert.ok(native.info.w>700);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.ok(await save.isDisabled());
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.waitForFunction(n=>document.querySelectorAll('#railway-world .node').length===n,neutralGraph.nodes.length);
+    if(await page.locator('#railway-wrap').textContent()==='Змейка')await page.locator('#railway-wrap').click();
+    await page.waitForFunction(()=>+document.querySelector('#railway-svg').dataset.bands>1);
+    const bounds=await page.locator('#railway-world').evaluate(el=>{const b=el.getBBox();return [Math.ceil(b.width+48),Math.ceil(b.height+48)]});
+    const rail=await exportPng('railway');assert.ok(rail.info.w>=bounds[0]-16&&rail.info.h>=bounds[1]-16,'entire SVG world fits in PNG');assert.ok(rail.info.h>900);
+    assert.deepEqual(rail.info.background,[234,241,239,255]);
+    await page.locator('#plus').click();const zoomed=await exportPng('railway');assert.ok(zoomed.bytes.equals(rail.bytes),'same full map bytes at another zoom '+JSON.stringify([rail.info,zoomed.info]));
+    await page.locator('#theme').selectOption('dark');const darkPng=await exportPng('railway');assert.deepEqual(darkPng.info.background,[14,26,33,255]);assert.notDeepEqual(darkPng.bytes,rail.bytes);
+    await page.locator('#railway-wrap').click();const unwrapped=await exportPng('railway');assert.ok(unwrapped.info.w>rail.info.w&&unwrapped.info.h<rail.info.h);
+    if(process.env.PNG_SAMPLE_DIR){fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'diagram.png'),native.bytes);fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'snake-after.png'),rail.bytes);}
+    checked('Full native and Snake PNG bytes decode, preserve theme and geometry independently of zoom; Source is disabled');
+    // A native child export must show that child, not the root canvas or
+    // a screenshot of expanded cards.
+    await send({type:'document',revision:++rev,diagram:fullDiagram,sourceText:fullSource,graph:fullGraph,hierarchy:fullHierarchy});
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent==='order · Управление заказом');
+    await page.getByRole('button',{name:'CHECKING',exact:true}).click();
+    await page.getByRole('button',{name:'Открыть fulfillment →',exact:true}).click();
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('#save-png').disabled&&document.querySelector('#location').textContent==='order / fulfillment');
+    await page.evaluate(()=>window.exportedTexts=[]);
+    await exportPng('diagram');
+    const exportedTexts=await page.evaluate(()=>window.exportedTexts.join(' '));
+    assert.ok(exportedTexts.includes(fullHierarchy.machines.fulfillment.diagram.name));assert.ok(!exportedTexts.includes(fullDiagram.name));
+    checked('Selected child PNG uses its own native diagram rather than the expanded root');
+
+    assert.deepEqual(unexpected,[]);
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);
     assert.deepEqual(errors,[]);
     assert.deepEqual(violations,[]);

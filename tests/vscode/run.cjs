@@ -25,7 +25,7 @@ async function main(){
     await fs.writeFile(path.join(settings,'settings.json'),JSON.stringify({
       'telemetry.telemetryLevel':'off','update.mode':'none','extensions.autoUpdate':false,
       'extensions.autoCheckUpdates':false,'workbench.startupEditor':'none',
-      'security.workspace.trust.enabled':false,'files.autoSave':'off'
+      'security.workspace.trust.enabled':false,'files.autoSave':'off','files.simpleDialog.enable':true
     }));
     const port=await freePort();
     const version=process.env.VSCODE_VERSION||'stable';

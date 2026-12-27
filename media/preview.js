@@ -12,6 +12,10 @@
   const sourceView=byId('source-text'), themeSelect=byId('theme');
   const controls = ['minus','reset','plus','fit-view','home'].map(byId);
   let widget, current, pending, renderedRevision = -1, running = false, layoutDirty = false, zoom = 10000;
+  const pngButton=byId('save-png'),readyWidgets=new WeakSet();let exporting=false,pngWidget;
+  // Bound raster allocation; large maps are scaled to fit, never cropped.
+  const rasterScale=(w,h)=>Math.floor(10000*Math.min(1,8192/w,8192/h,Math.sqrt(24000000/(w*h))))/10000;
+  function updateExportButton(){const target=focusedWidget();pngButton.disabled=exporting||running||(viewMode==='railway'?!railway.valid():viewMode!=='diagram'||!valid||!target||!readyWidgets.has(target));}
   const palette = {
     light:{background:'#f5f6f8',iconBack:'#ffffff',iconBorder:'#53677b',color:'#172b3a',backText:'#172b3a',lineColor:'#33495b',
       branch:['#e2e8f0','#516578'],decision:['#fff0b8','#956400'],loop:['#eee4ff','#7554a8'],call:['#d8f5ee','#287d67'],wait:['#fce0eb','#995576']},
@@ -70,7 +74,7 @@
     const calls=Object.entries(entry?.calls||{}).filter(([,c])=>c.machine&&!trail.includes(c.machine)&&hierarchy.machines[c.machine]&&trail.length<16).map(([id,c])=>({id,...c}));
     return {key:JSON.stringify([hierarchy?.root||'',...path]),trail,path,hasParent:!root,calls,
       graph:entry?.graph||(root?rootGraph:undefined),error:entry?.railwayError||(root?rootRailwayError||(!rootGraph?rootError:undefined):undefined),
-      text:root?sourceText:entry?.sourceText};
+      text:root?sourceText:entry?.sourceText,diagram:root?current:entry?.diagram};
   }
   function setFocus(path,scroll=false){
     focus=[...path];const loc=location();
@@ -86,7 +90,7 @@
     }
   }
   const railway=createRailwayView({onNavigate:id=>setFocus([...focus,id]),onBack:()=>setFocus(focus.slice(0,-1)),onZoomChanged:scale=>{if(viewMode==='railway')byId('reset').textContent=Math.round(scale*100)+'%';}});
-  const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; };
+  const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; updateExportButton(); };
   function updateView() {
     const json=viewMode==='json',rail=viewMode==='railway',diagramView=viewMode==='diagram';
     const loc=location();
@@ -122,7 +126,7 @@
   const noEdit = {stop(){},pushEdit(){}};
   function renderHierarchy(){
     if(viewMode!=='diagram'){hierarchyDirty=true;return;}
-    hierarchyDirty=false;hierarchyArea.replaceChildren();rootToggles=new Map();childWidgets=new Map();
+    hierarchyDirty=false;hierarchyArea.replaceChildren();rootToggles=new Map();childWidgets=new Map();updateExportButton();
     if(!hierarchy||dsl)return;
     function note(parent,text){const p=document.createElement('p');p.className='hierarchy-note';p.textContent=text;parent.append(p);}
     if(hierarchy.error){note(hierarchyArea,hierarchy.error);return;}
@@ -161,7 +165,7 @@
           try{
             const w=createDrakonWidget(),{preview,...diagram}=target.diagram;
             childWidgets.set(p,w);canvas.append(w.render(Math.max(1,Math.floor(canvas.getBoundingClientRect().width)),420,childConfig));
-            Promise.resolve(w.setDiagram('preview',diagram,noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
+            Promise.resolve(w.setDiagram('preview',diagram,noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();readyWidgets.add(w);updateExportButton();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
           }catch(e){note(body,e.message);}
           if(scroll)card.scrollIntoView({block:'nearest'});
         }
@@ -222,7 +226,7 @@
   }
   async function renderLatest() {
     if (running) return;
-    running = true;
+    running = true;updateExportButton();
     try {
       while (pending) {
         const doc = pending; pending = undefined;
@@ -252,7 +256,7 @@
           }
           if(!initial&&selectionChanged)area.replaceChildren(widget.render(...measure(),config));
           const {preview,...diagram}=doc.diagram;
-          await widget.setDiagram('preview',diagram,noEdit,false);
+          await widget.setDiagram('preview',diagram,noEdit,false);readyWidgets.add(widget);
           current = diagram;
           
           updateNotes(preview,diagram.items);
@@ -271,6 +275,7 @@
       // is not sufficient: compare the actual canvas against current area.
       const canvas=area.querySelector('canvas'),[w,h]=measure();
       if(layoutDirty||(canvas&&(canvas.width!==w||canvas.height!==h))){layoutDirty=false;resize();}
+      updateExportButton();
     }
   }
   enable(false);
@@ -295,6 +300,29 @@
     updateZoom(Math.floor(10000*Math.min(1,(canvas.width-40)/box.width,(canvas.height-40)/box.height)));
     target.goHome();
   });
+  pngButton.addEventListener('click',async()=>{
+    if(pngButton.disabled)return;
+    exporting=true;updateExportButton();
+    try{
+      let canvas;const mode=viewMode;
+      if(mode==='railway')canvas=railway.exportCanvas(rasterScale);
+      else{
+        // Dedicated detached widget at a stable 100% render configuration:
+        // the live canvas may be zoomed, panned, hovered or selecting a call.
+        const {preview,...diagram}=location().diagram;
+        pngWidget??=createDrakonWidget();
+        pngWidget.render(1,1,{...config,canSelect:false,theme:semanticTheme(effectiveTheme()),onZoomChanged(){},getCursorForItem(){return 'default';},onItemClick(){}});
+        await pngWidget.setDiagram('png',diagram,noEdit,false);
+        const box=pngWidget.getDiagramBox(),scale=rasterScale(box.width,box.height);
+        if(!(scale>0))throw Error('Схема слишком большая для PNG');
+        canvas=pngWidget.exportCanvas(Math.floor(scale*10000+0.5));
+      }
+      if(!canvas.width||!canvas.height)throw Error('Изображение пустое');
+      const data=canvas.toDataURL('image/png');
+      if(!data.startsWith('data:image/png;base64,')||data.length>33554432)throw Error('Изображение слишком большое для PNG');
+      api.postMessage({type:'savePng',view:mode,data});
+    }catch(e){exporting=false;updateExportButton();setStatus('PNG: '+e.message);}
+  });
   // Defensive link interception: the model never contains active links, and
   // neither source text nor vendor controls can navigate outside the preview.
   document.addEventListener('click',event=>{
@@ -311,6 +339,11 @@
   new ResizeObserver(resize).observe(area);
   window.addEventListener('message',event=>{
     const doc=event.data;
+    if(doc?.type==='pngSaved'){
+      exporting=false;updateExportButton();
+      setStatus(doc.ok?'PNG сохранён':doc.cancelled?'Сохранение отменено':'PNG: '+(doc.error||'Ошибка сохранения'));
+      return;
+    }
     if (doc?.type!=='document' || !Number.isSafeInteger(doc.revision) || doc.revision<=renderedRevision ||
         pending && doc.revision<=pending.revision) return;
     pending=doc; void renderLatest();

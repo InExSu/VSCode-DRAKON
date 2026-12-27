@@ -3,7 +3,7 @@
 window.createRailwayView=function({onNavigate,onBack,onZoomChanged}){
 const by=id=>document.getElementById('railway-'+id),svg=by('svg'),world=by('world'),ns='http://www.w3.org/2000/svg';
 let graph,scale=1,x=0,y=0,extent={w:1,h:1},drag=null,location=null,wrapped=false,optimized=false,autoView='fit',selected=null,lastWidth=0,resizeFrame=0;
-const {layout,route,optimize,W,H}=window.RailwayLayout;
+const {layout,route,optimize,polyline,W,H}=window.RailwayLayout;
 function element(tag,attrs={},label){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;}
 function update(){world.setAttribute('transform','translate('+x+' '+y+') scale('+scale+')');onZoomChanged(scale);}
 function fit(){autoView='fit';const r=svg.getBoundingClientRect();scale=Math.max(.08,Math.min(1,Math.min((r.width-30)/extent.w,(r.height-30)/extent.h)));x=(r.width-extent.w*scale)/2;y=(r.height-extent.h*scale)/2;update();}
@@ -57,5 +57,64 @@ function show(g,next,error){
  else update();
  return true;
 }
-return {show,zoom,fit,reset:()=>zoom(1/scale),getScale:()=>scale,valid:()=>!!graph};
+function exportCanvas(rasterScale){
+ // Compute bounds in world space from the same primitive positions and
+ // text metrics used for painting. SVG getBBox() can vary by subpixel
+ // rounding when its parent is zoomed; the PNG must not depend on it.
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),margin=24;
+ let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+ const include=(x,y)=>{left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);};
+ const textStyle=el=>{const s=getComputedStyle(el);ctx.font=s.fontSize+' '+s.fontFamily;ctx.textAlign=el.getAttribute('text-anchor')==='middle'?'center':'left';ctx.textBaseline='alphabetic';if('letterSpacing' in ctx)ctx.letterSpacing=s.letterSpacing==='normal'?'0px':s.letterSpacing;return s;};
+ for(const group of world.querySelectorAll('.edge,.node')){
+  const x=Number(group.dataset.x||0),y=Number(group.dataset.y||0);
+  for(const el of group.children){
+   if(el.classList.contains('hit'))continue;
+   const n=key=>Number(el.getAttribute(key));
+   if(el.tagName==='path')for(const [px,py] of polyline(el.getAttribute('d')))include(x+px,y+py);
+   else if(el.tagName==='rect'){include(x+n('x'),y+n('y'));include(x+n('x')+n('width'),y+n('y')+n('height'));}
+   else if(el.tagName==='circle'){include(x+n('cx')-n('r'),y+n('cy')-n('r'));include(x+n('cx')+n('r'),y+n('cy')+n('r'));}
+   else if(el.tagName==='text'){
+    const style=textStyle(el),m=ctx.measureText(el.textContent),size=parseFloat(style.fontSize)||12;
+    // Actual metrics are supported by the minimum VS Code Chromium; keep
+    // a conservative fallback for browsers that lack a metric.
+    const tx=x+n('x'),ty=y+n('y'),ml=m.actualBoundingBoxLeft??(ctx.textAlign==='center'?m.width/2:0),mr=m.actualBoundingBoxRight??(ctx.textAlign==='center'?m.width/2:m.width);
+    include(tx-ml,ty-(m.actualBoundingBoxAscent??size));include(tx+mr,ty+(m.actualBoundingBoxDescent??size/3));
+   }
+  }
+ }
+ const w=Math.ceil(right-left+2*margin),h=Math.ceil(bottom-top+2*margin),factor=rasterScale(w,h);
+ if(!(w>0&&h>0&&factor>0))throw Error('Схема слишком большая для PNG');
+ canvas.width=Math.floor(w*factor);canvas.height=Math.floor(h*factor);
+ if(!canvas.width||!canvas.height)throw Error('Изображение пустое');
+ ctx.fillStyle=getComputedStyle(by('panel')).getPropertyValue('--bg').trim();ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.scale(factor,factor);ctx.translate(margin-left,margin-top);
+ // Paint only the known, inert railway primitives. No SVG/image URL,
+ // external fonts, HTML rasterizer, or loosened CSP.
+ function ink(el,p,strokeFirst=false){
+  const s=getComputedStyle(el);ctx.fillStyle=s.fill==='none'?'transparent':s.fill;ctx.strokeStyle=s.stroke==='none'?'transparent':s.stroke;
+  ctx.lineWidth=parseFloat(s.strokeWidth)||1;ctx.lineCap=s.strokeLinecap;ctx.lineJoin=s.strokeLinejoin;
+  const fill=()=>{if(s.fill!=='none')ctx.fill(p);},stroke=()=>{if(s.stroke!=='none')ctx.stroke(p);};
+  if(strokeFirst){stroke();fill();}else{fill();stroke();}
+ }
+ function text(el){
+  const s=textStyle(el);ctx.fillStyle=s.fill;ctx.strokeStyle=s.stroke==='none'?'transparent':s.stroke;ctx.lineWidth=parseFloat(s.strokeWidth)||1;
+  const x=Number(el.getAttribute('x')),y=Number(el.getAttribute('y'));
+  if(s.stroke!=='none')ctx.strokeText(el.textContent,x,y);ctx.fillText(el.textContent,x,y);
+ }
+ for(const group of world.querySelectorAll('.edge,.node')){
+  ctx.save();
+  if(group.classList.contains('node'))ctx.translate(Number(group.dataset.x),Number(group.dataset.y));
+  for(const el of group.children){
+   if(el.classList.contains('hit'))continue;
+   const n=key=>Number(el.getAttribute(key));
+   if(el.tagName==='path')ink(el,new Path2D(el.getAttribute('d')));
+   else if(el.tagName==='rect'){const p=new Path2D();p.roundRect(n('x'),n('y'),n('width'),n('height'),n('rx'));ink(el,p);}
+   else if(el.tagName==='circle'){const p=new Path2D();p.arc(n('cx'),n('cy'),n('r'),0,2*Math.PI);ink(el,p);}
+   else if(el.tagName==='text')text(el);
+  }
+  ctx.restore();
+ }
+ return canvas;
+}
+return {show,zoom,fit,exportCanvas,reset:()=>zoom(1/scale),getScale:()=>scale,valid:()=>!!graph};
 };
