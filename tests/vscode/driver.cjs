@@ -31,6 +31,7 @@ async function execute(op,value){
       return process.versions.node;
     case 'find':return findFrame(value);
     case 'findDsl':return findFrame(value,'dsl');
+    case 'findNative':return findFrame(value,'native');
     case 'findPetri':{
       const deadline=Date.now()+18000;
       while(Date.now()<deadline){

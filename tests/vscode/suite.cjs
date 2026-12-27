@@ -275,7 +275,7 @@ async function run(){
     assert.equal((await ui.call('petriState')).steps,2);
     await ui.call('json');assert.equal(await ui.call('source'),finiteSource);
     const nativeExample=path.join(work,'finite-order.drakon'),nativeExampleSource=await fs.readFile(path.join(ext.extensionPath,'examples/finite/finite-order.drakon'),'utf8');
-    await fs.writeFile(nativeExample,nativeExampleSource);await vscode.commands.executeCommand('vscode.open',vscode.Uri.file(nativeExample));await activePreview(vscode.Uri.file(nativeExample));await ui.call('find','Проверка заказа');
+    await fs.writeFile(nativeExample,nativeExampleSource);await vscode.commands.executeCommand('vscode.open',vscode.Uri.file(nativeExample));await activePreview(vscode.Uri.file(nativeExample));await ui.call('findNative','Проверка заказа');
     await ui.call('petriProjection');await until(async()=> (await ui.call('petriState')).state==='ready','public native example projects using sibling model');
     await ui.call('petriInput','0');await ui.call('petriStep');await until(async()=> (await ui.call('petriState')).state==='completed','native refusal input terminal marking');
     assert.match(await ui.call('petriRefs'),/C1 · REFUSED/);assert.equal(await fs.readFile(nativeExample,'utf8'),nativeExampleSource);
