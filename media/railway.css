@@ -1,7 +1,7 @@
 
-#railway-panel{--bg:#0e1a21;--panel:#172c36;--ink:#e7f2f4;--muted:#9bb6bb;--rail:#84a7aa;--accent:#75d8c5;--gold:#eac37b;--grid:#18323b;position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+#railway-panel{--bg:#0e1a21;--panel:#172c36;--ink:#e7f2f4;--muted:#9bb6bb;--rail:#84a7aa;--accent:#75d8c5;--gold:#eac37b;--call:#b2a5ee;--terminal:#91d2a8;--grid:#18323b;position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
 #railway-panel[hidden]{display:none}
-body[data-diagram-theme="light"] #railway-panel{--bg:#eaf1ef;--panel:#f9fcfa;--ink:#183c3d;--muted:#465e62;--rail:#49717a;--accent:#167f77;--gold:#8b5511;--grid:#cfdddb}
+body[data-diagram-theme="light"] #railway-panel{--bg:#eaf1ef;--panel:#f9fcfa;--ink:#183c3d;--muted:#465e62;--rail:#49717a;--accent:#167f77;--gold:#8b5511;--call:#624ab0;--terminal:#26704c;--grid:#cfdddb}
 #railway-panel .railway-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--rail)}
 #railway-title{flex:1;min-width:120px;overflow-wrap:anywhere}
 #railway-panel .railway-main{min-height:0;display:flex;flex:1}
@@ -14,12 +14,10 @@ body[data-diagram-theme="light"] #railway-panel{--bg:#eaf1ef;--panel:#f9fcfa;--i
 #railway-panel .edge text{font-size:10px;fill:var(--gold);paint-order:stroke;stroke:var(--bg);stroke-width:4}
 #railway-panel .node{cursor:pointer}
 #railway-panel .node rect{stroke:#527d86;stroke-width:2;fill:#1a3642}
-#railway-panel .node circle{fill:var(--accent);stroke:#0d1820;stroke-width:2}
 #railway-panel .node.station rect{stroke:var(--accent);fill:#20464c}
-#railway-panel .node.terminal rect{fill:#2f5146;stroke:#91d2a8}
+#railway-panel .node.terminal rect{fill:#2f5146;stroke:var(--terminal)}
 #railway-panel .node.switch rect{stroke:var(--gold)}
-#railway-panel .node.switch circle{fill:var(--gold)}
-#railway-panel .node.call rect{stroke:#b2a5ee}
+#railway-panel .node.call rect{stroke:var(--call)}
 #railway-panel .node text{fill:var(--ink);font-size:12px;pointer-events:none}
 #railway-panel .node .kind{fill:var(--muted);font-size:9px;letter-spacing:.07em}
 #railway-panel .node:focus rect,#railway-panel .node:hover rect,#railway-panel .node.selected rect{stroke:var(--accent);stroke-width:3}
@@ -33,3 +31,12 @@ body[data-diagram-theme="light"] #railway-panel .node rect{fill:#f8fbf9}
 body[data-diagram-theme="light"] #railway-panel .node.station rect{fill:#d5efea}
 body[data-diagram-theme="light"] #railway-panel .node.terminal rect{fill:#d7eadc}
 @media(max-width:700px){#railway-panel .railway-main{flex-direction:column}#railway-panel aside{width:100%;max-width:none;max-height:30%;border-left:none;border-top:1px solid var(--rail);padding:8px}}
+
+#railway-panel .railway-icon{color:var(--accent);pointer-events:none;stroke-linecap:round;stroke-linejoin:round}
+#railway-panel .railway-icon[data-symbol="switch"]{color:var(--gold)}
+#railway-panel .railway-icon[data-symbol="call"]{color:var(--call)}
+#railway-panel .railway-icon[data-symbol="terminal"]{color:var(--terminal)}
+#railway-panel .railway-icon.icon-fill{fill:currentColor;stroke:currentColor;stroke-width:1}
+#railway-panel .railway-icon.icon-stroke{fill:none;stroke:currentColor;stroke-width:1.8}
+#railway-legend{display:flex;flex-wrap:wrap;column-gap:10px;row-gap:2px;margin-top:8px}
+#railway-legend span{display:inline-flex;align-items:center;gap:3px}

@@ -55,6 +55,8 @@ async function run(){
         }
       };
       window.renderedTexts=[];window.exportedTexts=[];window.canvasTextPoints=new WeakMap();
+      window.rasterPaths=[];const NativePath2D=window.Path2D;
+      window.Path2D=class extends NativePath2D{constructor(...args){super(...args);if(typeof args[0]==='string')window.rasterPaths.push(args[0]);}};
       window.acquireVsCodeApi=()=>({postMessage:m=>window.hostMessages.push(m)});
       const orig=CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText=function(s,...args){
@@ -487,6 +489,30 @@ async function run(){
     const exportedTexts=await page.evaluate(()=>window.exportedTexts.join(' '));
     assert.ok(exportedTexts.includes(fullHierarchy.machines.fulfillment.diagram.name));assert.ok(!exportedTexts.includes(fullDiagram.name));
     checked('Selected child PNG uses its own native diagram rather than the expanded root');
+    // Five symbol types are actual SVG paths, not font-dependent glyphs.
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.locator('#railway-back').click();
+    await page.waitForFunction(()=>document.querySelector('#railway-world .node[data-id="CHECKING"]'));
+    const checking=page.locator('#railway-world .node[data-id="CHECKING"]');
+    assert.equal(await checking.locator('.railway-icon').first().getAttribute('data-symbol'),'station');
+    assert.match(await checking.locator('.kind').textContent(),/STATION · CALL/);
+    const iconDsl='# Пять видов\n@ Начало\n  ? Готово?\n    да:\n      Действие\n      + Вызов\n    нет:\n      Другая операция\n',iconGraph=parseRailway(iconDsl,'.dsl');
+    await send({type:'document',revision:++rev,dsl:true,sourceText:iconDsl,graph:iconGraph});
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent==='Пять видов');
+    await page.locator('#theme').selectOption('light');
+    const shapes=await page.locator('#railway-world .node').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>{
+      const icons=[...n.querySelectorAll('.railway-icon')];return [icons[0]?.dataset.symbol,icons.map(i=>i.getAttribute('d'))];
+    })));
+    assert.deepEqual(Object.keys(shapes).sort(),['call','station','step','switch','terminal']);
+    assert.equal(new Set(Object.values(shapes).map(a=>a.join('|'))).size,5);
+    assert.equal(await page.locator('#railway-world .node circle').count(),0);
+    assert.equal(await page.locator('#railway-legend svg').count(),5);
+    await page.evaluate(()=>window.rasterPaths=[]);const iconPng=await exportPng('railway');
+    const drawn=await page.evaluate(()=>window.rasterPaths);
+    for(const d of Object.values(shapes).flat())assert.ok(drawn.includes(d),'same SVG icon Path2D in PNG');
+    if(process.env.PNG_SAMPLE_DIR)fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'railway-symbols.png'),iconPng.bytes);
+    checked('Five unique SVG symbols and secondary CALL station label; all icon path geometry is rasterized in PNG');
+
 
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);

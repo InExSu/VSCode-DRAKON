@@ -19,7 +19,7 @@ function makeHtml(webview,media,nonce,joinPath) {
 <section id="railway-panel" aria-label="Железная дорога" hidden>
 <div class="railway-toolbar"><strong id="railway-title"></strong><button id="railway-back" hidden>← Родитель</button><button id="railway-wrap" aria-pressed="false" disabled>Змейка</button><button id="railway-optimize" aria-pressed="false" disabled>Оптимизировать</button></div>
 <div class="railway-main"><div class="railway-map"><svg id="railway-svg" aria-label="Карта железной дороги"><g id="railway-world"></g></svg><div id="railway-error" role="alert" hidden></div></div>
-<aside><h2>Диспетчерская</h2><div id="railway-summary"></div><small>● Станция · ◆ Условие · ■ Действие · ◎ Вставка · ◉ Итог</small><h3 id="railway-selection">Выберите станцию или рельсы</h3><div id="railway-details"></div><div id="railway-calls"></div></aside></div></section>
+<aside><h2>Диспетчерская</h2><div id="railway-summary"></div><small id="railway-legend" aria-label="Легенда"></small><h3 id="railway-selection">Выберите станцию или рельсы</h3><div id="railway-details"></div><div id="railway-calls"></div></aside></div></section>
 <pre id="source-text" aria-label="Исходник, только просмотр" tabindex="0" hidden></pre>
 <section id="message" role="status" aria-live="polite">Загрузка схемы…</section></div>
 <footer><span id="footer-help">Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама</span><span id="status">Ожидание</span></footer>

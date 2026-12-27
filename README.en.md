@@ -48,7 +48,7 @@ Open native or canonical `.dsl` via **Reopen Editor With… → DRAKON Preview**
 
 In **Diagram** or **Railway**, click **Сохранить PNG** (Save PNG) and choose a file in the VS Code Save dialog. The entire selected machine is exported, not just the visible viewport: pan and zoom do not affect the PNG. Railway preserves Snake / Straighten, optimization and the current theme. Very large diagrams are scaled down to at most 8192 pixels per side and 24 million pixels total, without cropping. Source files are not changed and no network requests are made; export is unavailable in Source and for invalid diagrams.
 
-In Snake mode, adjacent stations in the same column use a short direct vertical track unless parallel edges connect them. Overlapping vertical runs in an outer gutter are 18 world pixels apart (15 pixels of clearance for nominal 3px strokes); a shared source port remains shared. Graph topology is unchanged.
+In Snake mode, adjacent stations in the same column use a short direct vertical track unless parallel edges connect them. Overlapping vertical runs in an outer gutter are 18 world pixels apart (15 pixels of clearance for nominal 3px strokes); a shared source port remains shared. Graph topology is unchanged. Five symbols (🔔 station, 🏹 switch/condition, ⚡ action, 🧩 call, 🏁 terminal) use embedded SVG outlines, identical in the viewer and PNG without relying on emoji fonts. A control-mode station with a call keeps its station symbol and gets a secondary CALL label.
 
 ## Hierarchy preview
 
