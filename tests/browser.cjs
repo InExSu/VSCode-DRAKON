@@ -577,6 +577,55 @@ async function run(){
 
 
 
+    // Manual rank capacity remains independent of viewport and zoom.
+    await page.setViewportSize({width:900,height:900});
+    await send({type:'document',revision:++rev,diagram:neutralDiagram,sourceText:neutral,graph:neutralGraph});
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent==='Маршрут обработки');
+    const countField=page.locator('#railway-columns-count');
+    if(await page.locator('#railway-wrap').textContent()==='Змейка'){
+      assert.ok(await page.locator('#railway-columns-controls').isHidden());
+      await page.locator('#railway-wrap').click();
+    }
+    const auto=page.locator('#railway-columns-auto'),more=page.locator('#railway-columns-plus'),less=page.locator('#railway-columns-minus');
+    await auto.click();
+    async function capacity(n,mode){
+      await page.waitForFunction(([n,mode])=>{const s=document.querySelector('#railway-svg');
+        return +s.dataset.columns===n&&s.dataset.columnMode===mode&&document.querySelector('#railway-columns-count').textContent===String(n);},[n,mode]);
+      assert.equal(await countField.textContent(),String(n));
+      assert.equal(await auto.getAttribute('aria-pressed'),String(mode==='auto'));
+    }
+    async function fits(){
+      await page.waitForFunction(()=>{const s=document.querySelector('#railway-svg'),t=document.querySelector('#railway-world').getAttribute('transform');
+        const z=Number(t.match(/scale\(([^)]+)\)/)[1]);const expected=Math.min(1,Math.max(1,s.getBoundingClientRect().width-30)/Number(s.dataset.fitWorldWidth));return Math.abs(z-expected)<1e-9;});
+      return page.locator('#railway-world').evaluate(w=>Number(w.getAttribute('transform').match(/scale\(([^)]+)\)/)[1]));
+    }
+    await capacity(2,'auto');await fits();
+    const semantic=(await routes()).map(e=>e.slice(0,3));
+    if(process.env.PNG_COLUMNS_DIR)await page.screenshot({path:path.join(process.env.PNG_COLUMNS_DIR,'auto.png')});
+    await more.click();await capacity(3,'manual');const scale3=await fits();
+    await more.click();await capacity(4,'manual');const scale4=await fits();assert.ok(scale4<scale3);
+    if(process.env.PNG_COLUMNS_DIR)await page.screenshot({path:path.join(process.env.PNG_COLUMNS_DIR,'manual.png')});
+    await less.click();await capacity(3,'manual');assert.equal(await fits(),scale3);
+    await more.click();await capacity(4,'manual');
+    const manualRoutes=await routes();
+    await page.setViewportSize({width:620,height:900});await capacity(4,'manual');assert.ok(await fits()<scale4);
+    assert.deepEqual(await routes(),manualRoutes);
+    await page.setViewportSize({width:1500,height:900});await capacity(4,'manual');assert.ok(await fits()>scale4);
+    assert.deepEqual(await routes(),manualRoutes);
+    await page.getByRole('button',{name:'Оптимизировать',exact:true}).click();await capacity(4,'manual');
+    assert.deepEqual((await routes()).map(e=>e.slice(0,3)),semantic);await fits();
+    const manualBounds=await page.locator('#railway-world').evaluate(el=>{const b=el.getBBox();return [Math.ceil(b.width+48),Math.ceil(b.height+48)];});
+    const manualPng=await exportPng('railway');
+    assert.ok(manualPng.info.w>=manualBounds[0]-16&&manualPng.info.h>=manualBounds[1]-16);
+    await page.locator('#railway-wrap').click();assert.ok(await page.locator('#railway-columns-controls').isHidden());
+    await page.locator('#railway-wrap').click();await capacity(4,'manual');
+    assert.equal(await page.locator('#railway-optimize').textContent(),'Исходный вид');
+    await page.setViewportSize({width:620,height:900});await capacity(4,'manual');await fits();
+    await auto.click();await capacity(2,'auto');await less.click();await capacity(1,'manual');assert.ok(await less.isDisabled());await auto.click();await capacity(2,'auto');
+    await page.setViewportSize({width:1240,height:900});await capacity(3,'auto');await fits();
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),neutral);
+    checked('Manual Snake 2→3→4, reversible fit width, resize, optimize, full PNG, straight/restore, Auto and exact original source');
+
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);
     assert.deepEqual(errors,[]);

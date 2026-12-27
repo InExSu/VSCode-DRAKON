@@ -101,3 +101,34 @@ test('opposite or parallel links do not collapse into one direct vertical track'
  const l=layout(g,970,true),r=g.edges.slice(2).map((e,i)=>route(l.positions.get(e.from),l.positions.get(e.to),i+2,l,true).d);
  assert.notEqual(r[0],r[1]);assert.ok(r.every(d=>d.includes('H')));
 });
+
+test('manual column capacity is width-independent, bounded by real ranks, and ignored when straight',()=>{
+ const g=graph('long-route'),before=JSON.stringify(g),max=layout(g,980,false).maxColumns;
+ const layouts=[2,3,4].map(n=>layout(g,480,true,null,n));
+ assert.deepEqual(layouts.map(x=>x.columns),[2,3,4]);assert.ok(layouts[0].bands>layouts[1].bands&&layouts[1].bands>layouts[2].bands);
+ for(const [i,l] of layouts.entries()){
+  assert.deepEqual(l,layout(g,1750,true,null,i+2),'manual width is independent of viewport');
+  assert.deepEqual([...l.positions].map(([id,p])=>[id,p.rank]),[...layouts[0].positions].map(([id,p])=>[id,p.rank]));
+ }
+ assert.equal(layout(g,0,true,null,-10).columns,1);assert.equal(layout(g,970,true,null,1000000).columns,max);
+ assert.deepEqual(layout(g,970,false,null,2),layout(g,970,false));
+ assert.ok(layout(g,480,true).columns<layout(g,970,true).columns);
+ assert.equal(JSON.stringify(g),before);
+});
+test('manual capacity is preserved by optimizer; vertical gutter lanes keep 18px spacing',()=>{
+ const {optimize,polyline,LANE_GAP}=require('../media/railway-layout');
+ const g=graph('fulfillment'),orig=JSON.stringify(g);
+ const a=optimize(g,480,true,2),b=optimize(g,970,true,3);
+ assert.equal(a.geometry.columns,2);assert.equal(a.before.crossings,2);assert.equal(a.after.crossings,1);
+ assert.equal(b.geometry.columns,3);assert.equal(b.before.crossings,1);assert.equal(b.after.crossings,0);
+ assert.equal(JSON.stringify(g),orig);
+ const branching=parse(fs.readFileSync(path.join(__dirname,'fixtures','snake-branches.drakon'),'utf8'),'.drakon');
+ for(const width of [220,970])for(const columns of [1,2,3,4]){
+  const l=layout(branching,width,true,null,columns),vertical=[];
+  for(const [i,e] of branching.edges.entries())if(l.wrapOffsets.has(i)){
+   const pts=polyline(route(l.positions.get(e.from),l.positions.get(e.to),i,l,true).d);
+   for(let k=1;k<pts.length;k++)if(pts[k][0]===pts[k-1][0]&&(pts[k][0]<l.left||pts[k][0]>l.right))vertical.push({i,x:pts[k][0],lo:Math.min(pts[k][1],pts[k-1][1]),hi:Math.max(pts[k][1],pts[k-1][1])});
+  }
+  for(const a of vertical)for(const b of vertical)if(a.i<b.i&&(a.x<l.left)===(b.x<l.left)&&a.lo<b.hi&&b.lo<a.hi)assert.ok(Math.abs(a.x-b.x)>=LANE_GAP);
+ }
+});

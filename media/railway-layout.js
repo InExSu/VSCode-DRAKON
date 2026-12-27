@@ -7,7 +7,7 @@
  else root.RailwayLayout=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
  const W=170,H=52,PX=265,PY=130,M=70,BAND_GAP=70,LANE_GAP=18;
- function layout(graph,width,wrapped,order=null){
+ function layout(graph,width,wrapped,order=null,columnOverride=null){
   const rank=new Map(),row=new Map(),rows=new Map(),out=new Map();
   for(const edge of graph.edges){if(!out.has(edge.from))out.set(edge.from,[]);out.get(edge.from).push(edge.to);}
   for(const id of graph.entry)rank.set(id,0);
@@ -16,7 +16,11 @@
   for(let i=0;i<q.length;i++){const id=q[i];for(const to of out.get(id)||[])if(!rank.has(to)){rank.set(to,rank.get(id)+1);q.push(to);}}
   let maxRank=Math.max(0,...rank.values());
   for(const node of graph.nodes){if(!rank.has(node.id))rank.set(node.id,++maxRank);const col=rank.get(node.id),r=rows.get(col)||0;rows.set(col,r+1);row.set(node.id,r);}
-  const columns=wrapped?Math.min(maxRank+1,Math.max(1,Math.floor((Math.max(0,width)-2*M-W)/PX)+1)):maxRank+1;
+  const maxColumns=maxRank+1;
+  // The override is a presentation-only capacity in ranks. Never insert
+  // artificial columns beyond the actual graph or change rank assignment.
+  const autoColumns=Math.min(maxColumns,Math.max(1,Math.floor((Math.max(0,width)-2*M-W)/PX)+1));
+  const columns=wrapped?(Number.isSafeInteger(columnOverride)?Math.max(1,Math.min(maxColumns,columnOverride)):autoColumns):maxColumns;
   const bands=Math.max(1,Math.ceil((maxRank+1)/columns)),bandRows=Array(bands).fill(1),bandY=[];
   for(const [col,count] of rows){const band=Math.floor(col/columns);bandRows[band]=Math.max(bandRows[band],count);}
   let y=90;
@@ -69,7 +73,7 @@
    if(shift){for(const p of positions.values())p.x+=shift;left+=shift;right+=shift;}
    extent.w=Math.max(390,right+margins.get(1));
   }
-  return {positions,extent,columns,bands,left,right,wrapOffsets,uniqueEdges};
+  return {positions,extent,columns,maxColumns,bands,left,right,wrapOffsets,uniqueEdges};
  }
  function route(a,b,index,geometry,wrapped){
   if(!a||!b)return null;
@@ -185,8 +189,8 @@
  // Preserve ranks, bands, direction and every edge. Explore bounded
  // deterministic row orders only; accept strictly fewer geometric crossings
  // with no extra overlapping track, station or label obstruction.
- function optimize(graph,width,wrapped){
-  const original=layout(graph,width,wrapped);
+ function optimize(graph,width,wrapped,columnOverride=null){
+  const original=layout(graph,width,wrapped,null,columnOverride);
   if(graph.nodes.length>100||graph.edges.length>120)return {geometry:original,reason:'limit'};
   const before=measure(graph,original,wrapped);
   if(!before.crossings)return {geometry:original,before,after:before,reason:'unchanged'};
@@ -198,7 +202,7 @@
   function better(a,b){const aa=tuple(a),bb=tuple(b);for(let i=0;i<aa.length;i++)if(aa[i]!==bb[i])return aa[i]<bb[i];return false;}
   function attempt(order){
    if(budget--<=0)return;
-   const geometry=layout(graph,width,wrapped,order);
+   const geometry=layout(graph,width,wrapped,order,columnOverride);
    const m=measure(graph,geometry,wrapped);
    if(m.crossings<before.crossings&&m.overlap<=before.overlap&&m.stations<=before.stations&&m.labels<=before.labels&&better(m,after)){best=geometry;after=m;bestOrder=order;}
   }

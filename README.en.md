@@ -49,8 +49,11 @@ Open native or canonical `.dsl` via **Reopen Editor With… → DRAKON Preview**
 | Control (Russian UI) | What changes |
 | --- | --- |
 | **Змейка / Выпрямить** (Snake / Straighten) | Wraps the map into alternating rows at the available width or restores a single long railway. |
+| **В строке: − N + Авто** (Columns per row, new on main) | Snake only: − and + manually select the column/rank capacity, from 1 to the graph’s actual rank count; Auto restores width-based capacity. |
 | **Оптимизировать / Исходный вид** (Optimize / Original view) | In either layout, changes only station placement and track routing. The bounded search reduces measured intersections without increasing overlap. Original view undoes optimization, not Snake. |
 | **Анализ логики** (Logic analysis, new on main) | Opens a separate static report for the selected machine, independent of visual optimization, zoom, station placement or tracks. |
+
+For example, pressing + at 2 columns produces 3, then 4. Each change fits the whole row width including the outer tracks by scaling the view, not by shrinking the world-space station dimensions or the 18px lane spacing. Multiple branches at the same rank may stack vertically, so the count means columns, not total stations. Resizing the window preserves manual capacity; Auto resumes width-responsive layout. Straighten hides the control, and switching back restores the chosen mode. Optimization and PNG use the chosen capacity; if a long row makes labels small, use normal view zoom to read them.
 
 Neither optimization nor analysis changes states, transitions, source or code. Open native or canonical DSL in DRAKON Preview, select a machine (including a child), and click Logic analysis. The panel follows the current document revision and selected machine, and closes via its button or Escape. It can also report on a source that fails native preview if the analyzer can parse its structure.
 
