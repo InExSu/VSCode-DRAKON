@@ -220,6 +220,23 @@ async function run(){
     await waitPng(snakeRequest,'saved','Snake PNG receipt after real write');await assertPng(pngRail);
     assert.equal(await fs.readFile(neutral,'utf8'),neutralSource,'PNG exports never modify source');
     console.log('DESKTOP OK actual Native and Snake PNG Save dialogs, cancellation and source unchanged');
+    const originalEdges=(await ui.call('railEdges')).map(e=>e.slice(0,3));
+    await ui.call('railPress','Авто');let c=await ui.call('railColumns');
+    assert.ok(c.max>=4&&c.mode==='auto');
+    while(c.n>2){await ui.call('railPress','Меньше колонок');c=await ui.call('railColumns');}
+    while(c.n<2){await ui.call('railPress','Больше колонок');c=await ui.call('railColumns');}
+    for(const n of [3,4]){await ui.call('railPress','Больше колонок');c=await ui.call('railColumns');assert.equal(c.n,n);assert.equal(c.count,String(n));assert.equal(c.mode,'manual');assert.equal(c.auto,'false');}
+    await ui.call('railPress','Меньше колонок');assert.equal((await ui.call('railColumns')).n,3);
+    await ui.call('railPress','Больше колонок');
+    await ui.call('railPress','Оптимизировать');assert.equal((await ui.call('railColumns')).n,4);
+    assert.deepEqual((await ui.call('railEdges')).map(e=>e.slice(0,3)),originalEdges);
+    const columnsPng=path.join(work,'manual-columns.png'),columnsRequest=await ui.call('savePng',columnsPng);
+    await waitPng(columnsRequest,'saved','manual Snake PNG receipt');await assertPng(columnsPng);
+    await ui.call('railPress','Выпрямить');assert.ok((await ui.call('railColumns')).hidden);
+    await ui.call('railPress','Змейка');c=await ui.call('railColumns');assert.equal(c.n,4);assert.equal(c.mode,'manual');assert.ok(!c.hidden);
+    await ui.call('railPress','Авто');c=await ui.call('railColumns');assert.equal(c.mode,'auto');assert.equal(c.auto,'true');assert.equal(c.n,Math.min(c.max,Math.max(1,Math.floor((c.width-310)/265)+1)));
+    assert.equal(await fs.readFile(neutral,'utf8'),neutralSource);
+    console.log('DESKTOP OK manual Snake 2→3→4, optimized PNG, straight/restore and Auto; source unchanged');
     const logicFile=path.join(work,'logic-check.dsl'),literal='# Проверка логики\n\n  ? true\n    да:\n      Продолжить\n    нет:\n      Отказ';
     await fs.writeFile(logicFile,literal);await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(logicFile),'inexsu.drakonDslPreview');
     await ui.call('findDsl','Проверка логики');await ui.call('logic');

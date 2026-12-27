@@ -134,7 +134,8 @@
       [...hierarchyArea.querySelectorAll('.hierarchy-card')].find(c=>c.dataset.path===key)?.scrollIntoView({block:'nearest'});
     }
   }
-  const railway=createRailwayView({onNavigate:id=>setFocus([...focus,id]),onBack:()=>setFocus(focus.slice(0,-1)),onZoomChanged:scale=>{if(viewMode==='railway')byId('reset').textContent=Math.round(scale*100)+'%';}});
+  const railZoomLabel=scale=>scale<.01?'<1%':Math.round(scale*100)+'%';
+  const railway=createRailwayView({onNavigate:id=>setFocus([...focus,id]),onBack:()=>setFocus(focus.slice(0,-1)),onZoomChanged:scale=>{if(viewMode==='railway')byId('reset').textContent=railZoomLabel(scale);}});
   const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; updateExportButton(); };
   function updateView() {
     const json=viewMode==='json',rail=viewMode==='railway',diagramView=viewMode==='diagram';
@@ -156,7 +157,7 @@
     byId('diagram-view').setAttribute('aria-pressed',String(diagramView));
     byId('railway-view').setAttribute('aria-pressed',String(rail));
     byId('json-view').setAttribute('aria-pressed',String(json));
-    if(rail){railway.show(loc.graph,loc,loc.error||(!loc.graph?'Железнодорожная проекция недоступна.':undefined));byId('reset').textContent=Math.round(railway.getScale()*100)+'%';}
+    if(rail){railway.show(loc.graph,loc,loc.error||(!loc.graph?'Железнодорожная проекция недоступна.':undefined));byId('reset').textContent=railZoomLabel(railway.getScale());}
     else byId('reset').textContent=Math.round((focusedWidget()?.getZoom()||zoom)/100)+'%';
     enable(valid);refreshLogic(loc);
   }
