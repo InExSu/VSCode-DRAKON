@@ -304,6 +304,17 @@ async function run(){
 
 
 
+    const railwayFile=path.join(work,'order.railway.json'),railwaySource=await fs.readFile(path.join(ext.extensionPath,'examples/order.railway.json'),'utf8');
+    await fs.writeFile(railwayFile,railwaySource);await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(railwayFile),'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview');
+    await ui.call('findRailwayProgramming','Обработка заказа');
+    await ui.call('rpEvent','finish');assert.match((await ui.call('rpState')).step,/blocked/);
+    for(const event of ['reserve','paid','finish'])await ui.call('rpEvent',event);
+    assert.equal((await ui.call('rpState')).value.station,'end');assert.deepEqual((await ui.call('rpState')).value.effects,['completeOrder']);
+    await ui.call('rpPrev');assert.equal((await ui.call('rpState')).value.station,'paid');
+    assert.match(await ui.call('rpCheck'),/^pass/);assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
+    const changedRailway=railwaySource.replace('Обработка заказа','Новое железнодорожное задание');await fs.writeFile(railwayFile+'.tmp',changedRailway);await fs.rename(railwayFile+'.tmp',railwayFile);
+    await ui.call('findRailwayProgramming','Новое железнодорожное задание');assert.equal((await ui.call('rpState')).value.station,'depot');
+    console.log('DESKTOP OK Railway Programming custom editor, real event and replay, successful check, unchanged source and revision reset');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }
 }

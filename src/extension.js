@@ -10,6 +10,7 @@ const {analyzeLogic}=require('./logic-analysis');
 const {checkModel}=require('./model-check');
 const {projectPetri}=require('./petri-projection');
 const {createPetriProvider}=require('./petri-preview');
+const {createRailwayProgrammingProvider}=require('./railway-programming-preview');
 
 function activate(context) {
   const provider = new DrakonPreviewProvider(context.extensionUri);
@@ -18,6 +19,7 @@ function activate(context) {
     {supportsMultipleEditorsPerDocument:true, webviewOptions:{retainContextWhenHidden:true}}));
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.dslPreview',provider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.petriPreview',createPetriProvider(vscode,context.extensionUri),{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview',createRailwayProgrammingProvider(vscode,context.extensionUri),{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
 }
 
 class DrakonPreviewProvider {

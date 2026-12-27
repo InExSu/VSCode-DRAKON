@@ -18,6 +18,14 @@
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/vscode-preview.png" alt="Просмотр ДРАКОН-схемы в VS Code" width="900">
 
+## Railway Programming — исполняемая железная дорога (ещё не выпущено)
+
+Новый отдельный профиль: откройте [examples/order.railway.json](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order.railway.json) через **Reopen Editor With… → DRAKON Preview — Railway Programming**. В отличие от структурной карты ДРАКОН, это один поезд (состояние + конечные данные), события и строго определённые пути; движок перенесён из Code-based-visual-program-design. Выберите событие, нажмите «Отправить», затем «Назад» / «Вперёд» для точного воспроизведения. Зелёный сигнал — единственный разрешённый путь для события; красный — блокировка или неоднозначность. При последних двух случаях состояние и эффекты не меняются. «Анализ логики» проверяет достижимые конфигурации; «Показать контрпример» подсвечивает реальные ID пути и позволяет пройти его шагами.
+
+Эффекты — только имена намерений. Не выполняется код, сетевые операции или запись исходника; обновление документа сбрасывает историю. Пределы: 262144 символа, 128 станций, 512 рельсов, 32 поля по 32 значения, интерактивный обход 256 конфигураций (неполный обход не доказательство), история 512 попыток. Плотные параллельные маршруты могут пересекаться; точное направление и ID доступны в трассе/сигналах. Это отдельная конечная модель, не произвольная программа, не автоматический перевод ДРАКОН или Петри, не доказательство живости. PNG, Змейка и оптимизатор структурной карты пока не доступны в этом исполнителе.
+
+[Контракт](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/docs/contract.md) · [Скилл](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/skills/railway-programming/SKILL.md) · [История переноса](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/NOTICE.md). CLI использует тот же исполнитель: `node railway-programming/src/cli.mjs check examples/order.railway.json`; `node railway-programming/src/cli.mjs run examples/order.railway.json reserve paid finish`.
+
 ## Что работает в версии 0.9.1
 
 ### Переход с 0.8.0

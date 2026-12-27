@@ -14,4 +14,6 @@ Download this directory, then open a file in VS Code via **Reopen Editor With…
 | [finite/finite-order.dsl](finite/finite-order.dsl) | Тот же алгоритм в DSL; нативная схема сгенерирована из него, модель одна. Исправьте в копии sidecar значение reserved на true. / Same DSL, native example generated from it, one shared model. In a copy of the model, set reserved=true to remove the failure. |
 | [order.petri.json](order.petri.json) | Отдельная цветная сеть двух заказов: оплатите B раньше резерва A, затем пуск. Подготовка требует совпадения ID оплаты и резерва. / Standalone coloured net: pay B before reserving A; run it. Join requires matching order IDs. |
 
+Откройте [order.railway.json](order.railway.json) через **Reopen Editor With… → DRAKON Preview — Railway Programming**. Отправьте reserve, paid, finish, вернитесь на шаг назад; на исходном заказе анализ не находит нарушений. В копии добавьте путь из reserved в end с событием skip, чтобы получить контрпример unpaidFinish. / Open the corresponding editor, dispatch reserve, paid, finish and replay a step. Add a reserved→end track with event skip in a copy to reproduce the unpaidFinish counterexample.
+
 Параллельная конвертация и вывод ресурсов из произвольных схем не поддерживаются. / Automatic conversion of concurrent models and inferred resources is not supported.

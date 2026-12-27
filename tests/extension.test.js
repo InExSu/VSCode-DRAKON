@@ -39,7 +39,7 @@ function harness(kind="drakon") {
     onDidDispose:events.dispose};
   const context={extensionUri:uri('/extension'),subscriptions:[]};
   extension.activate(context);
-  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonRailwayPetriModelChecker.dslPreview':kind==='petri.json'?'inexsu.drakonRailwayPetriModelChecker.petriPreview':'inexsu.drakonRailwayPetriModelChecker.nativePreview'));
+  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonRailwayPetriModelChecker.dslPreview':kind==='railway.json'?'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview':kind==='petri.json'?'inexsu.drakonRailwayPetriModelChecker.petriPreview':'inexsu.drakonRailwayPetriModelChecker.nativePreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
     get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
@@ -165,8 +165,22 @@ test('migration: new Marketplace and registry IDs are disjoint from legacy, lock
   assert.equal(lock.name,manifest.name);assert.equal(lock.version,manifest.version);
   assert.equal(lock.packages[''].name,manifest.name);assert.equal(lock.packages[''].version,manifest.version);
   const types=manifest.contributes.customEditors.map(e=>e.viewType);
-  assert.equal(new Set(types).size,3);
+  assert.equal(new Set(types).size,4);
   for(const old of ['inexsu.drakonPreview','inexsu.drakonDslPreview','inexsu.petriPreview'])assert.ok(!types.includes(old));
   assert.deepEqual(manifest.activationEvents,types.map(t=>'onCustomEditor:'+t));
   assert.equal(manifest.contributes.commands,undefined);assert.equal(manifest.contributes.configuration,undefined);
+});
+
+test('Railway Programming custom editor only reads exact model text, invalidates stale revisions and has no command bridge',async()=>{
+ const h=harness('railway.json'),value=fs.readFileSync(path.join(__dirname,'../examples/order.railway.json'),'utf8');
+ assert.equal(h.providerEntry.name,'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview');
+ assert.match(h.panel.webview.html,/connect-src 'none'/);assert.match(h.panel.webview.html,/railway-programming-engine.js/);
+ h.buffer(value);h.events.message.fire({type:'ready'});await sleep(150);
+ assert.equal(h.messages.at(-1).type,'rp-document');assert.equal(h.messages.at(-1).source,value);
+ const before=h.messages.length;
+ for(const m of [{type:'dispatch',event:'reserve'},{type:'write',path:'/tmp/target'},{type:'ready'},{type:'savePng',data:'bad'}])h.events.message.fire(m);
+ assert.equal(h.messages.length,before);assert.equal(h.writes,0);assert.equal(h.dialogCalls,0);
+ h.document.isDirty=true;h.buffer(value.replace('Обработка заказа','Обновлено'));h.events.document.fire({document:h.document});
+ assert.equal(h.messages.at(-1).type,'rp-loading');await sleep(150);assert.match(h.messages.at(-1).source,/Обновлено/);
+ h.events.dispose.fire();assert.equal(h.events.document.size,0);
 });
