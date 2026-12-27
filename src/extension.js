@@ -8,6 +8,7 @@ const {resolveHierarchy,readStandaloneModel} = require('./hierarchy');
 const {decodePng,savePngFile}=require('./png');
 const {analyzeLogic}=require('./logic-analysis');
 const {checkModel}=require('./model-check');
+const {createPetriProvider}=require('./petri-preview');
 
 function activate(context) {
   const provider = new DrakonPreviewProvider(context.extensionUri);
@@ -15,6 +16,7 @@ function activate(context) {
     'inexsu.drakonPreview', provider,
     {supportsMultipleEditorsPerDocument:true, webviewOptions:{retainContextWhenHidden:true}}));
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonDslPreview',provider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.petriPreview',createPetriProvider(vscode,context.extensionUri),{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
 }
 
 class DrakonPreviewProvider {

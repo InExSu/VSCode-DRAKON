@@ -1,7 +1,7 @@
 {
   "name": "vscode-drakon",
   "displayName": "DRAKON Preview",
-  "description": "Offline DRAKON / DrakonHub preview: diagram, railway map and source (read-only)",
+  "description": "Offline DRAKON / DrakonHub preview: diagram, railway, finite model checking and colored Petri nets (read-only)",
   "version": "0.7.0",
   "publisher": "InExSu",
   "license": "MIT",
@@ -26,7 +26,8 @@
   "main": "./src/extension.js",
   "activationEvents": [
     "onCustomEditor:inexsu.drakonPreview",
-    "onCustomEditor:inexsu.drakonDslPreview"
+    "onCustomEditor:inexsu.drakonDslPreview",
+    "onCustomEditor:inexsu.petriPreview"
   ],
   "contributes": {
     "customEditors": [
@@ -49,6 +50,16 @@
         "selector": [
           {
             "filenamePattern": "*.dsl"
+          }
+        ],
+        "priority": "option"
+      },
+      {
+        "viewType": "inexsu.petriPreview",
+        "displayName": "DRAKON Preview — Сеть Петри",
+        "selector": [
+          {
+            "filenamePattern": "*.petri.json"
           }
         ],
         "priority": "option"

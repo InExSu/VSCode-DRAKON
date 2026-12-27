@@ -15,6 +15,66 @@ const ORIGIN='https://drakon-preview.invalid';
 const cspSource="'self'";
 const html=makeHtml({asWebviewUri:f=>f,cspSource}, ORIGIN+'/media','drakon-local-browser-test',(p,f)=>p+'/'+f);
 const heads=['minimal','choice-and-loop','silhouette','select','parallel-and-timer','Orders','Dispatch'];
+async function checkPetri(browser,checked){
+ const {makePetriHtml}=require('../src/petri-preview'),view=makePetriHtml({asWebviewUri:f=>f,cspSource},ORIGIN+'/media','petri-test',(p,f)=>p+'/'+f);
+ const page=await browser.newPage({viewport:{width:1400,height:900}}),errors=[],unexpected=[];
+ try{
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  await page.route('**/*',async r=>{
+   const url=r.request().url();if(url===ORIGIN+'/petri')return r.fulfill({contentType:'text/html',body:view});
+   for(const f of ['petri-model.js','petri-view.js','petri.css'])if(url===ORIGIN+'/media/'+f)return r.fulfill({contentType:f.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,'media',f))});
+   unexpected.push(url);return r.abort();
+  });
+  await page.addInitScript(()=>{window.messages=[];window.acquireVsCodeApi=()=>({postMessage:m=>messages.push(m)});window.animated=[];new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.nodeType===1&&n.classList.contains('moving-token'))animated.push(n.dataset.value);}).observe(document,{childList:true,subtree:true});});
+  await page.goto(ORIGIN+'/petri');assert.deepEqual(await page.evaluate(()=>messages),[{type:'ready'}]);
+  const source=fs.readFileSync(path.join(__dirname,'fixtures/order.petri.json'),'utf8');
+  async function send(revision,sourceText){await page.evaluate(d=>window.postMessage(d,'*'),{type:'petri-document',revision,source:sourceText});}
+  await send(1,source);await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='ready');
+  const choice=page.locator('#petri-choice'),step=page.locator('#petri-step'),play=page.locator('#petri-play');
+  assert.equal(await choice.locator('option').count(),4);assert.equal(await page.locator('[data-binding="join:0"] .reason').textContent().then(s=>s.startsWith('Ожидание')),true);
+  assert.equal(await page.locator('#petri-map [data-id="stock_free"] [data-count="2"]').count(),1);
+  const tintA=await page.locator('#petri-map [data-token-color="Order"][data-token-value=\'"A"\']').first().getAttribute('fill'),tintB=await page.locator('#petri-map [data-token-color="Order"][data-token-value=\'"B"\']').first().getAttribute('fill');
+  assert.notEqual(tintA,tintB);
+  const falseConnections=await page.locator('#petri-map').evaluate(svg=>{
+   const nodes=[...svg.querySelectorAll('g[data-id]')].map(g=>({id:g.dataset.id,x:g.transform.baseVal.getItem(0).matrix.e,y:g.transform.baseVal.getItem(0).matrix.f,place:!!g.querySelector('.place')}));
+   const failures=[];
+   for(const arc of svg.querySelectorAll('.arc'))for(let d=0;d<arc.getTotalLength();d+=4){const p=arc.getPointAtLength(d);for(const n of nodes)if(n.id!==arc.dataset.from&&n.id!==arc.dataset.to&&(n.place?Math.hypot(p.x-n.x,p.y-n.y)<35:Math.abs(p.x-n.x)<12&&Math.abs(p.y-n.y)<32))failures.push([arc.dataset.arc,n.id]);}
+   return failures;
+  });assert.deepEqual(falseConnections,[],'no neutral arc crosses an unrelated place/transition body');
+
+  if(process.env.PETRI_SCREENSHOT)await page.screenshot({path:process.env.PETRI_SCREENSHOT+'-initial.png'});
+  await choice.selectOption('pay_b:1');await step.click();
+  await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='1'&&!document.querySelector('#petri-step').disabled);
+  assert.match(await page.locator('[data-place="paid"]').textContent(),/Order: B ×1/);
+  assert.equal(await page.locator('[data-place="reserved"] .token-value').count(),0);
+  assert.ok((await page.evaluate(()=>animated)).includes('"B"'));
+  if(process.env.PETRI_SCREENSHOT)await page.screenshot({path:process.env.PETRI_SCREENSHOT+'-step.png'});
+  await page.locator('#petri-theme').selectOption('dark');
+  assert.equal(await page.locator('#petri-map [data-id="paid"] [data-token-value]').getAttribute('fill'),tintB);
+  await page.locator('#petri-reset').click();await choice.selectOption('reserve:0');
+  // Start then pause in the same browser event turn: this proves exactly
+  // one atomic firing was committed, regardless of animation duration.
+  await page.evaluate(()=>{const b=document.querySelector('#petri-play');b.click();b.click();});
+  await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='1'&&!document.querySelector('#petri-step').disabled);
+  assert.equal(await play.textContent(),'Пуск');assert.match(await page.locator('[data-place="reserved"]').textContent(),/Order: A ×1/);
+  // Electron can suspend paint frames for an occluded webview. Playback
+  // must still terminate without relying on decorative requestAnimationFrame.
+  await page.evaluate(()=>{window.savedPetriRAF=window.requestAnimationFrame;window.requestAnimationFrame=()=>0;});
+  await play.click();await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='completed');
+  await page.waitForFunction(()=>!document.querySelectorAll('.moving-token').length);
+  await page.evaluate(()=>{window.requestAnimationFrame=window.savedPetriRAF;});
+  assert.equal(await page.locator('#petri-status').getAttribute('data-steps'),'6');assert.match(await page.locator('[data-place="done"]').textContent(),/Order: A ×1.*Order: B ×1/);
+  assert.equal(await page.locator('#petri-source').textContent(),source);assert.ok(await step.isDisabled());
+  await send(2,source);await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='0');
+  await send(1,'bad stale');assert.equal(await page.locator('#petri-status').getAttribute('data-state'),'ready');
+  await send(3,'{"type":"concurrent"}');await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='unknown');
+  assert.equal(await page.locator('#petri-map [data-id]').count(),0);assert.ok(await step.isDisabled());
+  await send(4,source.replace('Два заказа: склад и оплата','<script>alert(1)</script>'));await page.waitForFunction(()=>document.querySelector('#petri-title').textContent==='<script>alert(1)</script>');
+  assert.equal(await page.locator('#petri-title script').count(),0);
+  assert.deepEqual(await page.evaluate(()=>messages),[{type:'ready'}]);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+  checked('Actual Petri editor: typed token colours, chosen binding animation, atomic pause/play, exact final, reset/revision and fail closed, no external requests');
+ }finally{await page.close();}
+}
 async function run(){
   const browser=await chromium.launch({
     executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--no-sandbox']
@@ -678,6 +738,7 @@ async function run(){
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);
     assert.deepEqual(errors,[]);
     assert.deepEqual(violations,[]);
+    await checkPetri(browser,checked);
     console.log('RESULT',checks+' browser scenarios passed; errors=0; external requests=0; assets='+new Set(requested).size);
     if(process.env.PREVIEW_SCREENSHOT) {
       await page.setViewportSize({width:1360,height:900});

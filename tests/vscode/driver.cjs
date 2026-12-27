@@ -31,6 +31,21 @@ async function execute(op,value){
       return process.versions.node;
     case 'find':return findFrame(value);
     case 'findDsl':return findFrame(value,'dsl');
+    case 'findPetri':{
+      const deadline=Date.now()+18000;
+      while(Date.now()<deadline){
+        for(const context of browser.contexts())for(const p of context.pages())for(const f of p.frames())try{
+          const title=f.locator('#petri-title');if(await title.count()&&await title.textContent()===value&&await f.locator('#petri-map').count()){frame=f;page=p;return true;}
+        }catch{}
+        await sleep(100);
+      }throw Error('Timeout: actual Petri editor '+value);
+    }
+    case 'petriState':return frame.locator('#petri-status').evaluate(s=>({state:s.dataset.state,steps:Number(s.dataset.steps),running:document.querySelector('#petri-play').getAttribute('aria-pressed'),playDisabled:document.querySelector('#petri-play').disabled,stepDisabled:document.querySelector('#petri-step').disabled,selected:document.querySelector('#petri-choice').value,visibility:document.visibilityState,marking:document.querySelector('#petri-marking').textContent,source:document.querySelector('#petri-source').textContent}));
+    case 'petriSelect':await frame.locator('#petri-choice').selectOption(value);return true;
+    case 'petriStep':await frame.locator('#petri-step').click();return true;
+    case 'petriPlay':await frame.locator('#petri-play').click();return true;
+    case 'petriReset':await frame.locator('#petri-reset').click();return true;
+
     case 'hasCanvas':return (await frame.locator('#area canvas').count())>0;
     case 'canvas':return frame.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     case 'clickInsertion':{

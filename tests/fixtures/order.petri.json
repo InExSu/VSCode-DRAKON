@@ -1,0 +1,25 @@
+{
+  "type": "colored-petri",
+  "version": 1,
+  "name": "Два заказа: склад и оплата",
+  "colors": {
+    "Order": {"type": "str", "values": ["A", "B"]},
+    "Unit": {"type": "int", "values": [1]}
+  },
+  "places": [
+    {"id": "pending", "label": "Ожидают заказа", "color": "Order", "capacity": 2, "initial": [{"value": "A", "count": 1}, {"value": "B", "count": 1}]},
+    {"id": "stock_req", "label": "Запросы склада", "color": "Order", "capacity": 2, "initial": [{"value": "A", "count": 1}, {"value": "B", "count": 1}]},
+    {"id": "stock_free", "label": "Остаток товара", "color": "Unit", "capacity": 2, "initial": [{"value": 1, "count": 2}]},
+    {"id": "pay_req", "label": "Запросы оплаты", "color": "Order", "capacity": 2, "initial": [{"value": "A", "count": 1}, {"value": "B", "count": 1}]},
+    {"id": "reserved", "label": "Зарезервировано", "color": "Order", "capacity": 2, "initial": []},
+    {"id": "paid", "label": "Оплачено", "color": "Order", "capacity": 2, "initial": []},
+    {"id": "done", "label": "Заказы готовы", "color": "Order", "capacity": 2, "initial": []}
+  ],
+  "transitions": [
+    {"id": "reserve", "label": "Резерв", "bindings": {"order": "Order"}, "consume": [{"place": "stock_req", "value": "$order", "count": 1}, {"place": "stock_free", "value": 1, "count": 1}], "produce": [{"place": "reserved", "value": "$order", "count": 1}]},
+    {"id": "pay_a", "label": "Быстрая оплата A", "bindings": {"order": "Order"}, "guard": ["eq", "$order", "A"], "consume": [{"place": "pay_req", "value": "$order", "count": 1}], "produce": [{"place": "paid", "value": "$order", "count": 1}]},
+    {"id": "pay_b", "label": "Обычная оплата B", "bindings": {"order": "Order"}, "guard": ["eq", "$order", "B"], "consume": [{"place": "pay_req", "value": "$order", "count": 1}], "produce": [{"place": "paid", "value": "$order", "count": 1}]},
+    {"id": "join", "label": "Подготовить заказ", "bindings": {"order": "Order"}, "consume": [{"place": "pending", "value": "$order", "count": 1}, {"place": "reserved", "value": "$order", "count": 1}, {"place": "paid", "value": "$order", "count": 1}], "produce": [{"place": "done", "value": "$order", "count": 1}]}
+  ],
+  "final": [{"place": "done", "value": "A", "count": 1}, {"place": "done", "value": "B", "count": 1}]
+}

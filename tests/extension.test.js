@@ -39,7 +39,7 @@ function harness(kind="drakon") {
     onDidDispose:events.dispose};
   const context={extensionUri:uri('/extension'),subscriptions:[]};
   extension.activate(context);
-  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonDslPreview':'inexsu.drakonPreview'));
+  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonDslPreview':kind==='petri.json'?'inexsu.petriPreview':'inexsu.drakonPreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
     get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
@@ -136,4 +136,17 @@ test('logic bridge uses only the exact document snapshot, rejects forged machine
  h.events.message.fire({...command,revision:latest.revision,requestId:2});res=h.messages.at(-1);
  assert.equal(res.requestId,2);assert.ok(res.report.findings.some(f=>f.code==='unreachable'&&f.refs.includes('#orphan')));
  assert.equal(h.writes,0);assert.equal(h.dialogCalls,0);h.events.dispose.fire();
+});
+
+
+test('Petri editor optional read-only provider exact source, dirty refresh and no command bridge',async()=>{
+ const h=harness('petri.json'),value=fs.readFileSync(path.join(__dirname,'fixtures/order.petri.json'),'utf8');
+ assert.equal(h.providerEntry.name,'inexsu.petriPreview');assert.match(h.panel.webview.html,/connect-src 'none'/);assert.match(h.panel.webview.html,/petri-model.js/);
+ h.buffer(value);h.events.message.fire({type:'ready'});await sleep(150);
+ assert.equal(h.messages.at(-1).type,'petri-document');assert.equal(h.messages.at(-1).source,value);
+ const before=h.messages.length;for(const m of [{type:'write',path:'/tmp/model',content:'bad'},{type:'fire',binding:'x'},{type:'ready'}])h.events.message.fire(m);
+ assert.equal(h.messages.length,before);
+ const changed=value.replace('Два заказа: склад и оплата','Обновлено');
+ h.document.isDirty=true;h.buffer(changed);h.events.document.fire({document:h.document});await sleep(150);
+ assert.equal(h.messages.at(-1).source,changed);assert.equal(h.writes,0);h.events.dispose.fire();assert.equal(h.events.document.size,0);
 });
