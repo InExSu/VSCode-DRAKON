@@ -71,9 +71,9 @@ class DrakonPreviewProvider {
       if(!ready||disposed)return;
       if(savingPng)return;
       savingPng=true;
-      let result={type:'pngSaved',ok:false};
+      let result={type:'pngSaved',requestId:message.requestId,ok:false};
       try{
-        if(!['diagram','railway'].includes(message.view)||Object.keys(message).some(k=>!['type','view','data'].includes(k)))throw Error('Недопустимая команда PNG');
+        if(!Number.isSafeInteger(message.requestId)||message.requestId<=0||!['diagram','railway'].includes(message.view)||Object.keys(message).some(k=>!['type','requestId','view','data'].includes(k)))throw Error('Недопустимая команда PNG');
         const bytes=decodePng(message.data);
         const base=require('node:path').posix.basename(document.uri.path||'diagram').replace(/(?:\.drakon(?:\.json)?|\.dsl)$/i,'');
         const defaultUri=document.uri.scheme==='file'?vscode.Uri.joinPath(document.uri,'..',base+'-'+message.view+'.png'):undefined;

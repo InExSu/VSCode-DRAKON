@@ -440,12 +440,25 @@ async function run(){
     const save=page.getByRole('button',{name:'Сохранить PNG',exact:true});
     await page.waitForFunction(()=>!document.querySelector('#save-png').disabled&&document.querySelector('#title').textContent==='Маршрут обработки');
     await page.locator('#theme').selectOption('light');
+    let lastPngId=0;
     async function exportPng(view){
       const previous=await page.evaluate(()=>window.hostMessages.length);
       await save.click();
       await page.waitForFunction(n=>window.hostMessages.length===n+1,previous);
       const m=await page.evaluate(()=>window.hostMessages.at(-1));
-      assert.equal(m.type,'savePng');assert.equal(m.view,view);assert.deepEqual(Object.keys(m).sort(),['data','type','view']);
+      assert.equal(m.type,'savePng');assert.equal(m.view,view);assert.deepEqual(Object.keys(m).sort(),['data','requestId','type','view']);
+      assert.equal(m.requestId,lastPngId+1);
+      // Deterministically deliver the previous success after the next
+      // request is in flight. Resolve only after the actual message event
+      // reaches the webview; no timing assumption or artificial delay.
+      const stale=await page.evaluate(requestId=>new Promise(resolve=>{
+        const inspect=e=>{if(e.data?.type==='pngSaved'&&e.data.requestId===requestId){
+          window.removeEventListener('message',inspect);const b=document.querySelector('#save-png');
+          resolve({disabled:b.disabled,state:b.dataset.exportState,footer:document.querySelector('#status').textContent});
+        }};
+        window.addEventListener('message',inspect);window.postMessage({type:'pngSaved',requestId,ok:true},'*');
+      }),lastPngId);
+      assert.deepEqual(stale,{disabled:true,state:'saving',footer:'Сохранение PNG…'});
       const bytes=require('../src/png').decodePng(m.data);
       const info=await page.evaluate(async data=>{
         const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'}));
@@ -456,7 +469,9 @@ async function run(){
         return {w:canvas.width,h:canvas.height,background,nonBackground};
       },m.data);
       assert.ok(info.nonBackground>1000&&info.w===bytes.readUInt32BE(16)&&info.h===bytes.readUInt32BE(20));
-      await send({type:'pngSaved',ok:true});await page.waitForFunction(()=>!document.querySelector('#save-png').disabled);
+      await send({type:'pngSaved',requestId:m.requestId,ok:true});
+      await page.waitForFunction(id=>{const b=document.querySelector('#save-png');return !b.disabled&&Number(b.dataset.exportId)===id&&b.dataset.exportState==='saved';},m.requestId);
+      lastPngId=m.requestId;
       return {bytes,info};
     }
     const native=await exportPng('diagram');

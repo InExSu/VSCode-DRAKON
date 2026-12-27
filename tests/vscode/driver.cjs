@@ -68,14 +68,17 @@ async function execute(op,value){
     case 'fit':await frame.locator('#fit-view').click();return true;
     case 'zoomPlus':await frame.locator('#plus').click();return true;
     case 'savePng':{
-      await frame.locator('#save-png').click();
+      const save=frame.locator('#save-png'),before=Number(await save.getAttribute('data-export-id'));
+      await save.click();
+      const requestId=Number(await save.getAttribute('data-export-id'));
+      if(requestId!==before+1||await save.getAttribute('data-export-state')!=='saving')throw Error('No new PNG export request');
       const input=page.locator('.quick-input-widget input:visible').first();
       await input.waitFor({state:'visible',timeout:15000});
       if(value===null)await input.press('Escape');
       else{await input.fill(value);await input.press('Enter');}
-      return true;
+      return requestId;
     }
-    case 'pngStatus':return frame.locator('#status').textContent();
+    case 'pngStatus':return frame.locator('#save-png').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#status').textContent}));
     case 'railBands':return Number(await frame.locator('#railway-svg').getAttribute('data-bands'));
     case 'location':return frame.locator('#location').textContent();
     case 'message':return frame.locator('#message').textContent();
