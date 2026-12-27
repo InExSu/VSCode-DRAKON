@@ -156,6 +156,38 @@ async function run(){
     await until(async()=>await ui.call('hierarchyCount')===0,'collapse descendants');
     assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
     console.log('DESKTOP OK actual native insertion click, three nested canvases, external child refresh, collapse and no writes');
+    await ui.call('railway');await until(async()=>await ui.call('railEdges').then(e=>e.length===5),'native Railway root');
+    await ui.call('railPress','CHECKING');await ui.call('railPress','Открыть fulfillment →');
+    await until(async()=>String(await ui.call('railTitle')).includes('order / fulfillment'),'native Railway child');
+    const edges=await ui.call('railEdges');
+    await ui.call('railPress','Оптимизировать');await until(async()=>/2 → 0/.test(await ui.call('railSummary')),'actual railway optimization');
+    assert.deepEqual((await ui.call('railEdges')).map(e=>e.slice(0,3)),edges.map(e=>e.slice(0,3)));
+    await ui.call('railPress','Исходный вид');assert.deepEqual(await ui.call('railEdges'),edges);
+    const childPath=path.join(hierarchyDir,'fulfillment.drakon'),childSource=await fs.readFile(childPath,'utf8');
+    await ui.call('json');await until(async()=>await ui.call('source')===childSource,'exact selected child JSON');
+    await ui.call('diagram');await until(async()=>await ui.call('hierarchyCount')===1,'native selected child restored');assert.equal(await ui.call('location'),'order / fulfillment');
+    await ui.call('railway');assert.deepEqual(await ui.call('railEdges'),edges);
+    const baseZoom=await ui.call('railZoom');await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom');
+    const changedChild=JSON.stringify({...JSON.parse(childSource),name:'Схема ребёнка обновлена'});await fs.writeFile(childPath+'.tmp',changedChild);await fs.rename(childPath+'.tmp',childPath);
+    await until(async()=>String(await ui.call('railTitle')).includes('Схема ребёнка обновлена'),'child Railway external refresh');
+    assert.deepEqual(await ui.call('railZoom'),beforeZoom);await ui.call('fit');assert.deepEqual(await ui.call('railZoom'),baseZoom);
+    await ui.call('json');await until(async()=>await ui.call('source')===changedChild,'updated child source snapshot');
+    assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
+    console.log('DESKTOP OK same tab Native/Railway/Source, exact child navigation, optimization/restoration, external child refresh');
+    const file=path.join(hierarchyDir,'order.dsl'),dsl=await fs.readFile(file,'utf8'),dslUri=vscode.Uri.file(file);
+    await vscode.commands.executeCommand('vscode.openWith',dslUri,'inexsu.drakonDslPreview');
+    await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonDslPreview','optional DSL custom editor');
+    await ui.call('findDsl','Управление заказом');await until(async()=>await ui.call('railEdges').then(e=>e.length===5),'actual DSL Railway');
+    await ui.call('diagram');assert.match(await ui.call('message'),/геометрия недоступна/);
+    await ui.call('json');assert.equal(await ui.call('source'),dsl);
+    await ui.call('railway');await ui.call('railPress','CHECKING');await ui.call('railPress','Открыть fulfillment →');await ui.call('json');
+    assert.equal(await ui.call('source'),await fs.readFile(path.join(hierarchyDir,'fulfillment.dsl'),'utf8'));assert.equal(await fs.readFile(file,'utf8'),dsl);
+    const long=path.join(work,'long-route.dsl'),longSource=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/long-route.dsl'),'utf8');await fs.writeFile(long,longSource);
+    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(long),'inexsu.drakonDslPreview');await ui.call('findDsl','Обработка партии заказов');
+    const longEdges=await ui.call('railEdges');assert.ok(longEdges.length>30);
+    await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'DSL Snake');
+    await ui.call('railPress','Выпрямить');assert.deepEqual(await ui.call('railEdges'),longEdges);assert.equal(await fs.readFile(long,'utf8'),longSource);
+    console.log('DESKTOP OK optional DSL, exact text, native unavailable message, child hierarchy, long Snake and restoration');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }
 }

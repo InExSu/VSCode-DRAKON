@@ -6,13 +6,13 @@ const {chromium}=require('playwright');
 const {setTimeout:sleep}=require('node:timers/promises');
 let browser,frame,page;
 
-async function findFrame(title){
+async function findFrame(title,format){
   const deadline=Date.now()+18000;
   while(Date.now()<deadline){
     for(const context of browser.contexts())for(const p of context.pages())for(const f of p.frames()){
       try{
         const toolbar=f.locator('#title');
-        if(await toolbar.count()&&await toolbar.textContent()===title&&await f.locator('#diagram-view').count()){
+        if(await toolbar.count()&&await toolbar.textContent()===title&&await f.locator('#diagram-view').count()&&(!format||await f.locator('body').getAttribute('data-source-format')===format)){
           frame=f;page=p;return true;
         }
       }catch{ /* workbench may replace an iframe during navigation */ }
@@ -30,6 +30,7 @@ async function execute(op,value){
       browser=await chromium.connectOverCDP('http://127.0.0.1:'+value,{timeout:30000,noDefaults:true});
       return process.versions.node;
     case 'find':return findFrame(value);
+    case 'findDsl':return findFrame(value,'dsl');
     case 'hasCanvas':return (await frame.locator('#area canvas').count())>0;
     case 'canvas':return frame.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     case 'clickInsertion':{
@@ -56,8 +57,19 @@ async function execute(op,value){
     case 'hierarchyText':return frame.locator('#hierarchy').textContent();
     case 'sourceVisible':return frame.locator('#source-text').isVisible();
     case 'source':return frame.locator('#source-text').textContent();
-    case 'json':await frame.getByRole('button',{name:'JSON',exact:true}).click();return true;
+    case 'json':await frame.getByRole('button',{name:'Исходник',exact:true}).click();return true;
     case 'diagram':await frame.getByRole('button',{name:'Схема',exact:true}).click();return true;
+    case 'railway':await frame.getByRole('button',{name:'Железная дорога',exact:true}).click();return true;
+    case 'railPress':await frame.getByRole('button',{name:value,exact:true}).press('Enter');return true;
+    case 'railTitle':return frame.locator('#railway-title').textContent();
+    case 'railSummary':return frame.locator('#railway-summary').textContent();
+    case 'railEdges':return frame.locator('#railway-world .edge').evaluateAll(es=>es.map(e=>[e.dataset.from,e.dataset.to,e.getAttribute('aria-label'),e.querySelector('.track').getAttribute('d')]));
+    case 'railZoom':return {label:await frame.locator('#reset').textContent(),transform:await frame.locator('#railway-world').getAttribute('transform')};
+    case 'fit':await frame.locator('#fit-view').click();return true;
+    case 'zoomPlus':await frame.locator('#plus').click();return true;
+    case 'railBands':return Number(await frame.locator('#railway-svg').getAttribute('data-bands'));
+    case 'location':return frame.locator('#location').textContent();
+    case 'message':return frame.locator('#message').textContent();
     case 'revertIfVisible':{
       const button=page.getByRole('button',{name:'Revert',exact:true});
       if(await button.count()&&await button.first().isVisible()){await button.first().click();return true;}

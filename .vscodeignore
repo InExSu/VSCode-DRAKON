@@ -14,3 +14,7 @@ node_modules/**
 
 # Documentation-only screenshot (README uses the public image URL).
 assets/vscode-preview.png
+
+assets/unified-railway.png
+assets/unified-scheme.png
+assets/unified-source.png

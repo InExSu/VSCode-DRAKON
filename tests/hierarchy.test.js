@@ -47,3 +47,17 @@ test('cycle is bounded and no symlink target is read',async t=>{
   h=await resolveHierarchy(root,diagram);
   assert.ok(Object.values(h.machines.fulfillment.calls).find(x=>x.machine==='stock').error);
 });
+
+test('DSL hierarchy uses the same bounded contract and exact child source; invalid native remains a separate error',async t=>{
+ const {dir}=await setup(t),root=path.join(dir,'order.dsl'),text=await fs.readFile(root,'utf8'),{parse}=require('../src/railway-graph'),graph=parse(text,'.dsl');
+ const h=await resolveHierarchy(root,undefined,()=>undefined,text,graph);
+ assert.deepEqual(Object.keys(h.machines),['order','fulfillment','stock','payment']);
+ assert.equal(h.machines.fulfillment.sourceText,await fs.readFile(path.join(dir,'fulfillment.dsl'),'utf8'));
+ assert.equal(h.machines.fulfillment.diagram,undefined);assert.deepEqual(h.machines.fulfillment.graph.entry,['NEW']);
+ const nativeFile=path.join(dir,'order.drakon'),native=await fs.readFile(nativeFile,'utf8'),nh=await resolveHierarchy(nativeFile,parseDiagram(native),()=>undefined,native);
+ assert.deepEqual(nh.machines.fulfillment.graph,h.machines.fulfillment.graph);
+ assert.equal(nh.machines.fulfillment.sourceText,await fs.readFile(path.join(dir,'fulfillment.drakon'),'utf8'));
+ await fs.unlink(path.join(dir,'stock.dsl'));await fs.symlink(path.join(fixture,'stock.dsl'),path.join(dir,'stock.dsl'));
+ const h2=await resolveHierarchy(root,undefined,()=>undefined,text,parse(text,'.dsl'));
+ assert.ok(Object.values(h2.machines.fulfillment.calls).find(x=>x.label==='stock').error);
+});

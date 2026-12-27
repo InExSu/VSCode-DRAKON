@@ -2,7 +2,7 @@
   "name": "vscode-drakon",
   "displayName": "DRAKON Preview",
   "description": "Локальный просмотр схем ДРАКОН / DrakonHub",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "InExSu",
   "license": "MIT",
   "engines": {
@@ -23,7 +23,8 @@
   },
   "main": "./src/extension.js",
   "activationEvents": [
-    "onCustomEditor:inexsu.drakonPreview"
+    "onCustomEditor:inexsu.drakonPreview",
+    "onCustomEditor:inexsu.drakonDslPreview"
   ],
   "contributes": {
     "customEditors": [
@@ -39,6 +40,16 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "inexsu.drakonDslPreview",
+        "displayName": "DRAKON Preview",
+        "selector": [
+          {
+            "filenamePattern": "*.dsl"
+          }
+        ],
+        "priority": "option"
       }
     ]
   },

@@ -12,10 +12,10 @@ function signal() {
   return Object.assign(handler=>{handlers.add(handler);return {dispose(){handlers.delete(handler);}};},
     {fire(value){for(const h of handlers)h(value);},get size(){return handlers.size;}});
 }
-function harness() {
+function harness(kind="drakon") {
   const events={message:signal(),document:signal(),create:signal(),change:signal(),delete:signal(),dispose:signal()};
-  const messages=[];const file=uri('/test/scheme.drakon');let disk=source, buffer=source, failRead=false, delayRead=0;
-  let providerEntry,watcherDisposed=false,writes=0;
+  const messages=[];const file=uri('/test/scheme.'+kind);let disk=source, buffer=source, failRead=false, delayRead=0;
+  let providers=[],providerEntry,watcherDisposed=false,writes=0;
   const workspace={
     onDidChangeTextDocument:events.document,
     fs:{
@@ -28,7 +28,7 @@ function harness() {
   };
   const fake={workspace,Uri:{joinPath:(u,...xs)=>uri(u.toString()+'/'+xs.join('/'))},
     RelativePattern:class{constructor(base,pattern){this.base=base;this.pattern=pattern;}},
-    window:{registerCustomEditorProvider:(name,provider,options)=>{providerEntry={name,provider,options};return {dispose(){}};}}};
+    window:{registerCustomEditorProvider:(name,provider,options)=>{providers.push({name,provider,options});return {dispose(){}};}}};
   const original=Module._load;
   let extension;
   try {Module._load=function(id,...args){if(id==='vscode')return fake;return original.call(this,id,...args);};extension=require('../src/extension');}
@@ -39,6 +39,7 @@ function harness() {
     onDidDispose:events.dispose};
   const context={extensionUri:uri('/extension'),subscriptions:[]};
   extension.activate(context);
+  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonDslPreview':'inexsu.drakonPreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
     get writes(){return writes;},get watcherDisposed(){return watcherDisposed;},
@@ -91,4 +92,16 @@ test('an old async disk read cannot replace a newer editor revision; dispose uns
   h.events.dispose.fire();assert.equal(h.events.change.size,0);assert.equal(h.events.document.size,0);
   assert.equal(h.watcherDisposed,true);
   const n=h.messages.length;h.events.document.fire({document:h.document});await sleep(150);assert.equal(h.messages.length,n);
+});
+
+test('DSL provider shows structural graph and exact source, without native conversion',async()=>{
+ const h=harness('dsl'),text='# Order\n  ? Ready?\n    да:\n      Ship\n    нет:\n      Reject\n';
+ h.buffer(text);h.events.message.fire({type:'ready'});await sleep(150);
+ const m=h.messages.at(-1);assert.equal(m.dsl,true);assert.equal(m.diagram,undefined);assert.equal(m.graph.title,'Order');assert.equal(m.sourceText,text);assert.equal(h.writes,0);h.events.dispose.fire();
+});
+
+test('strict native failure cannot render a native canvas; independent inert railway projection is explicit',async()=>{
+ const h=harness(),data=JSON.stringify({...JSON.parse(source),unknownMetadata:'not supported by native viewer'});
+ h.buffer(data);h.events.message.fire({type:'ready'});await sleep(150);
+ const m=h.messages.at(-1);assert.match(m.error,/Неизвестное поле/);assert.equal(m.diagram,undefined);assert.ok(m.graph.nodes.length>0);assert.equal(m.sourceText,data);assert.equal(h.writes,0);h.events.dispose.fire();
 });

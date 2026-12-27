@@ -1,0 +1,79 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {parse}=require('../src/railway-graph'),{layout,route,W,H}=require('../media/railway-layout');
+const graph=name=>parse(fs.readFileSync(path.join(__dirname,'fixtures',/^(order|fulfillment|payment|stock)$/.test(name)?'hierarchy/'+name+'.dsl':name+'.dsl'),'utf8'),'.dsl');
+test('long fixture fills downward at actual width, alternating direction and preserving every ID',()=>{
+ const g=graph('long-route');assert.ok(g.nodes.length>30);const original=JSON.stringify(g);
+ const straight=layout(g,970,false),wide=layout(g,970,true),narrow=layout(g,480,true);
+ assert.equal(straight.bands,1);assert.ok(wide.bands>1);assert.ok(narrow.bands>wide.bands);assert.ok(wide.extent.w<=970);assert.ok(narrow.extent.w<=480);
+ assert.equal(wide.positions.size,g.nodes.length);assert.equal(narrow.positions.size,g.nodes.length);assert.equal(JSON.stringify(g),original);
+ for(const l of [wide,narrow]){
+  const nodes=[...l.positions.values()].sort((a,b)=>a.rank-b.rank);
+  for(let i=1;i<nodes.length;i++){const a=nodes[i-1],b=nodes[i];if(a.band===b.band)assert.equal(Math.sign(b.x-a.x),a.dir);else {assert.ok(b.y>a.y);assert.equal(b.dir,-a.dir);assert.equal(b.x,a.x);}}
+  for(const [i,e] of g.edges.entries()){const a=l.positions.get(e.from),b=l.positions.get(e.to),r=route(a,b,i,l,true);assert.ok(r.d.startsWith('M')&&!r.d.includes('NaN'));if(b.band>a.band)assert.match(r.d,/ H\d+(?:\.\d+)? V\d+(?:\.\d+)? H/); }
+ }
+});
+test('native hierarchy branch and cycle preserve exact source and target ports',()=>{
+ for(const f of ['order','payment']){
+  const g=graph(f),original=JSON.stringify(g),l=layout(g,480,true);
+  for(const [i,e] of g.edges.entries()){const a=l.positions.get(e.from),b=l.positions.get(e.to),r=route(a,b,i,l,true);assert.ok(r&&Number.isFinite(r.labelX)&&Number.isFinite(r.labelY));assert.ok(!r.d.includes('NaN'));
+   // Parse all coordinates from valid SVG path grammar; endpoint must touch
+   // corresponding target side or top/bottom, never a fabricated node.
+   const tokens=r.d.match(/[MCHV]|-?\d+(?:\.\d+)?/g);let cursor=[0,0],cmd;
+   for(let k=0;k<tokens.length;){cmd=tokens[k++];if(cmd==='M')cursor=[+tokens[k++],+tokens[k++]];else if(cmd==='H')cursor[0]=+tokens[k++];else if(cmd==='V')cursor[1]=+tokens[k++];else if(cmd==='C'){k+=4;cursor=[+tokens[k++],+tokens[k++]];}else assert.fail(cmd);}
+   const [x,y]=cursor;assert.ok((y===b.y+H/2&&(x===b.x||x===b.x+W))||(x===b.x+W/2&&(y===b.y||y===b.y+H)),e.from+'→'+e.to+' '+r.d);
+  }assert.equal(JSON.stringify(g),original);
+ }
+});
+test('one-column narrow wrap and repeated toggles are deterministic',()=>{
+ const g=graph('long-route'),a=layout(g,220,true),b=layout(g,220,false),c=layout(g,220,true);
+ assert.equal(a.columns,1);assert.ok(a.bands>1);assert.equal(b.bands,1);assert.deepEqual(a,c);
+});
+
+test('first three row-end rails alternate right, left, right on four-row snake',()=>{
+ const g=graph('long-route'),l=layout(g,970,true),cross=[];
+ for(const [i,e] of g.edges.entries()){
+  const a=l.positions.get(e.from),b=l.positions.get(e.to);
+  if(b.band===a.band+1&&b.rank===a.rank+1)cross.push({a,b,e,r:route(a,b,i,l,true)});
+ }
+ assert.ok(cross.length>=3);
+ const first=cross.sort((x,y)=>x.a.band-y.a.band).slice(0,3);
+ assert.deepEqual(first.map(({a,b})=>[a.band,b.band,a.dir]),[[0,1,1],[1,2,-1],[2,3,1]]);
+ const gutters=[];for(const {a,b,r,e} of first){
+  assert.equal(a.x,b.x);assert.ok(b.y>a.y);assert.ok(g.edges.some(x=>x===e));
+  const m=/^M([\d.]+) ([\d.]+) H([\d.]+) V([\d.]+) H([\d.]+)$/.exec(r.d);assert.ok(m,r.d);
+  const [sx,ay,gx,by,ex]=m.slice(1).map(Number);gutters.push(gx);
+  assert.equal(ay,a.y+H/2);assert.equal(by,b.y+H/2);assert.equal(by-ay,122,'compact row spacing');
+  if(a.dir===1){assert.equal(sx,a.x+W);assert.equal(ex,b.x+W);assert.ok(gx>l.right);}
+  else{assert.equal(sx,a.x);assert.equal(ex,b.x);assert.ok(gx<b.x);}
+ }
+ assert.equal(gutters[0],gutters[2],'right-hand boundary is aligned exactly');
+});
+
+test('real native fulfillment improves 2→0 without changing source, ports or obstacle counts',()=>{
+ const {optimize,measure}=require('../media/railway-layout');
+ const g=graph('fulfillment'),original=JSON.stringify(g),baseline=layout(g,970,false),r=optimize(g,970,false);
+ assert.equal(r.reason,'improved');assert.equal(r.before.crossings,2);assert.equal(r.after.crossings,0);
+ assert.deepEqual(r.before,measure(g,baseline,false));assert.deepEqual(r.after,measure(g,r.geometry,false));
+ assert.ok(r.after.overlap<=r.before.overlap&&r.after.stations<=r.before.stations&&r.after.labels<=r.before.labels);
+ assert.deepEqual(r,optimize(g,970,false));assert.deepEqual(layout(g,970,false),baseline);assert.equal(JSON.stringify(g),original);
+ const native=parse(fs.readFileSync(path.join(__dirname,'fixtures','hierarchy','fulfillment.drakon'),'utf8'),'.drakon');
+ native.entry=g.entry;assert.equal(optimize(native,970,false).after.crossings,0);
+ for(const [i,e] of g.edges.entries()){const a=r.geometry.positions.get(e.from),b=r.geometry.positions.get(e.to);assert.equal(a.rank,baseline.positions.get(e.from).rank);assert.equal(b.rank,baseline.positions.get(e.to).rank);assert.ok(route(a,b,i,r.geometry,false).d);}
+});
+test('snake optimizer recomputes at each width and never worsens overlaps, cards or labels',()=>{
+ const {optimize}=require('../media/railway-layout');
+ for(const name of ['fulfillment','payment','silhouette','long-route'])for(const width of [220,480,970]){
+  const g=graph(name),before=JSON.stringify(g),base=layout(g,width,true),r=optimize(g,width,true);
+  assert.equal(r.geometry.columns,base.columns);assert.equal(r.geometry.bands,base.bands);
+  assert.ok(r.after.crossings<=r.before.crossings&&r.after.overlap<=r.before.overlap&&r.after.stations<=r.before.stations&&r.after.labels<=r.before.labels);
+  if(r.reason==='improved')assert.ok(r.after.crossings<r.before.crossings);else assert.deepEqual(r.geometry,base);
+  assert.equal(JSON.stringify(g),before);
+ }
+});
+test('parallel guards are not a crossing reduction disguised as coincident rails; bounded skip',()=>{
+ const {optimize}=require('../media/railway-layout'),g=parse('# Choice\n  ? Ready?\n    да:\n    нет:\n  Continue\n','.dsl'),before=JSON.stringify(g);
+ const r=optimize(g,970,false);assert.ok(r.before.overlap>0);assert.deepEqual(r.geometry,layout(g,970,false));assert.equal(r.reason,'unchanged');assert.equal(JSON.stringify(g),before);
+ const big={nodes:Array.from({length:101},(_,i)=>({id:String(i)})),entry:['0'],edges:[]};
+ assert.equal(optimize(big,970,false).reason,'limit');
+});
