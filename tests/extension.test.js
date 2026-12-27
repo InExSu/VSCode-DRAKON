@@ -108,9 +108,10 @@ test('strict native failure cannot render a native canvas; independent inert rai
 
 test('PNG bridge rejects forged paths and malformed input, and opens a Save dialog only for an image',async()=>{
   const h=harness(),data='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh/oAAAAASUVORK5CYII=';
-  h.events.message.fire({type:'savePng',view:'diagram',data});await sleep(20);assert.equal(h.dialogCalls,0);
+  h.events.message.fire({type:'savePng',requestId:1,view:'diagram',data});await sleep(20);assert.equal(h.dialogCalls,0);
   h.events.message.fire({type:'ready'});await sleep(150);
-  const send=async message=>{h.events.message.fire({type:'savePng',...message});await sleep(40);return h.messages.at(-1);};
+  let id=1;const send=async message=>{const requestId=++id;h.events.message.fire({type:'savePng',requestId,...message});await sleep(40);const receipt=h.messages.at(-1);assert.equal(receipt.requestId,message.requestId??requestId);return receipt;};
+  assert.equal((await send({requestId:0,view:'diagram',data})).ok,false);
   assert.equal((await send({view:'diagram',data,path:'/test/scheme.drakon'})).ok,false);
   assert.equal((await send({view:'railway',data:'not png'})).ok,false);
   assert.equal(h.dialogCalls,0);

@@ -192,14 +192,27 @@ async function run(){
     await fs.writeFile(neutral,neutralSource);await vscode.commands.executeCommand('vscode.open',vscode.Uri.file(neutral));
     await activePreview(vscode.Uri.file(neutral));await ui.call('find','Маршрут обработки');
     const pngNative=path.join(work,'native-export.png'),pngRail=path.join(work,'snake-export.png');
-    await ui.call('savePng',null);await until(async()=>/отменено/.test(await ui.call('pngStatus')),'cancel export without write');
-    await ui.call('savePng',pngNative);await until(async()=>/PNG сохранён/.test(await ui.call('pngStatus')),'native PNG saved through actual dialog');
-    await ui.call('railway');await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'neutral Snake');
-    await ui.call('savePng',pngRail);await until(async()=>/PNG сохранён/.test(await ui.call('pngStatus')),'Snake PNG saved through actual dialog');
-    for(const png of [pngNative,pngRail]){
+    // A previous «PNG сохранён» must not satisfy the next save. Wait for
+    // the receipt carrying this operation's ID; the host sends success only
+    // after the atomic rename completes, so the file must already exist.
+    async function waitPng(requestId,state,label){
+      const receipt=await until(async()=>{
+        const receipt=await ui.call('pngStatus');
+        return receipt.requestId===requestId&&receipt.state!=='saving'&&receipt;
+      },label);
+      assert.equal(receipt.state,state,receipt.footer);
+    }
+    const cancelled=await ui.call('savePng',null);await waitPng(cancelled,'cancelled','cancel specific PNG export');
+    assert.deepEqual((await fs.readdir(work)).filter(name=>name.endsWith('.png')),[],'cancelled dialog must not write a PNG');
+    async function assertPng(png){
       const bytes=await fs.readFile(png);assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.ok(bytes.length>1000);
       assert.ok(bytes.readUInt32BE(16)>100&&bytes.readUInt32BE(20)>100);
+      return bytes;
     }
+    const nativeRequest=await ui.call('savePng',pngNative);await waitPng(nativeRequest,'saved','native PNG receipt after real write');await assertPng(pngNative);
+    await ui.call('railway');await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'neutral Snake');
+    const snakeRequest=await ui.call('savePng',pngRail);assert.ok(snakeRequest>nativeRequest);
+    await waitPng(snakeRequest,'saved','Snake PNG receipt after real write');await assertPng(pngRail);
     assert.equal(await fs.readFile(neutral,'utf8'),neutralSource,'PNG exports never modify source');
     console.log('DESKTOP OK actual Native and Snake PNG Save dialogs, cancellation and source unchanged');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');

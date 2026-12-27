@@ -12,7 +12,8 @@
   const sourceView=byId('source-text'), themeSelect=byId('theme');
   const controls = ['minus','reset','plus','fit-view','home'].map(byId);
   let widget, current, pending, renderedRevision = -1, running = false, layoutDirty = false, zoom = 10000;
-  const pngButton=byId('save-png'),readyWidgets=new WeakSet();let exporting=false,pngWidget;
+  const pngButton=byId('save-png'),readyWidgets=new WeakSet();let exporting=false,pngWidget,pngRequestId=0;
+  pngButton.dataset.exportId='0';pngButton.dataset.exportState='idle';
   // Bound raster allocation; large maps are scaled to fit, never cropped.
   const rasterScale=(w,h)=>Math.floor(10000*Math.min(1,8192/w,8192/h,Math.sqrt(24000000/(w*h))))/10000;
   function updateExportButton(){const target=focusedWidget();pngButton.disabled=exporting||running||(viewMode==='railway'?!railway.valid():viewMode!=='diagram'||!valid||!target||!readyWidgets.has(target));}
@@ -300,9 +301,17 @@
     updateZoom(Math.floor(10000*Math.min(1,(canvas.width-40)/box.width,(canvas.height-40)/box.height)));
     target.goHome();
   });
+  function finishPng(requestId,state,message){
+    // Document refreshes can change the shared footer; keep the export
+    // receipt independent, and never let an old reply finish a new export.
+    if(!exporting||requestId!==pngRequestId)return;
+    exporting=false;pngButton.dataset.exportState=state;updateExportButton();setStatus(message);
+  }
   pngButton.addEventListener('click',async()=>{
     if(pngButton.disabled)return;
-    exporting=true;updateExportButton();
+    const requestId=++pngRequestId;
+    exporting=true;pngButton.dataset.exportId=String(requestId);pngButton.dataset.exportState='saving';
+    updateExportButton();setStatus('Сохранение PNG…');
     try{
       let canvas;const mode=viewMode;
       if(mode==='railway')canvas=railway.exportCanvas(rasterScale);
@@ -320,8 +329,8 @@
       if(!canvas.width||!canvas.height)throw Error('Изображение пустое');
       const data=canvas.toDataURL('image/png');
       if(!data.startsWith('data:image/png;base64,')||data.length>33554432)throw Error('Изображение слишком большое для PNG');
-      api.postMessage({type:'savePng',view:mode,data});
-    }catch(e){exporting=false;updateExportButton();setStatus('PNG: '+e.message);}
+      api.postMessage({type:'savePng',requestId,view:mode,data});
+    }catch(e){finishPng(requestId,'error','PNG: '+e.message);}
   });
   // Defensive link interception: the model never contains active links, and
   // neither source text nor vendor controls can navigate outside the preview.
@@ -340,8 +349,7 @@
   window.addEventListener('message',event=>{
     const doc=event.data;
     if(doc?.type==='pngSaved'){
-      exporting=false;updateExportButton();
-      setStatus(doc.ok?'PNG сохранён':doc.cancelled?'Сохранение отменено':'PNG: '+(doc.error||'Ошибка сохранения'));
+      finishPng(doc.requestId,doc.ok?'saved':doc.cancelled?'cancelled':'error',doc.ok?'PNG сохранён':doc.cancelled?'Сохранение отменено':'PNG: '+(doc.error||'Ошибка сохранения'));
       return;
     }
     if (doc?.type!=='document' || !Number.isSafeInteger(doc.revision) || doc.revision<=renderedRevision ||
