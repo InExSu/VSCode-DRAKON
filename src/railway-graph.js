@@ -50,7 +50,7 @@ function native(doc,{evidence=false}={}){
     if(n.type==='action'&&/^(Переход|Итог):\s*/u.test(n.content)){
      if(target(n.one)!==ends[0].id)fail('Transition/outcome must end handler');
      const [tag,...rest]=n.content.split(':'),value=rest.join(':').trim();
-     if(tag==='Переход'){if(!modeNames.has(value))fail('Unknown mode '+value);edges.push({from:mode.label,to:value,label:path.filter(x=>x.kind==='guard').map(x=>x.text).join(' · '),steps:path.map(x=>x.text),...(evidence?{source:{caseId:mode.via[0],transitionId:n.id,path:path.map(x=>({...x}))}}:{})});}
+     if(tag==='Переход'){if(!modeNames.has(value))fail('Unknown mode '+value);edges.push({from:mode.label,to:value,label:path.filter(x=>x.kind==='guard').map(x=>x.text).join(' · '),steps:path.map(x=>x.text),sourceKey:JSON.stringify([mode.via[0],n.id,path.map(x=>[x.nodeId,x.port??null])]),...(evidence?{source:{caseId:mode.via[0],transitionId:n.id,path:path.map(x=>({...x}))}}:{})});}
      else {if(path.length||station.kind==='terminal')fail('Outcome must be a single terminal handler: '+mode.label);station.kind='terminal';station.details.push('Итог: '+value);if(evidence)station.terminalId=n.id;}
      return;
     }

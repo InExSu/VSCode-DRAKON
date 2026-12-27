@@ -4,9 +4,10 @@ const {randomBytes} = require('node:crypto');
 const {parseDiagram, MAX_SIZE} = require('./diagram');
 const {makeHtml} = require('./html');
 const {parse:parseRailway} = require('./railway-graph');
-const {resolveHierarchy} = require('./hierarchy');
+const {resolveHierarchy,readStandaloneModel} = require('./hierarchy');
 const {decodePng,savePngFile}=require('./png');
 const {analyzeLogic}=require('./logic-analysis');
+const {checkModel}=require('./model-check');
 
 function activate(context) {
   const provider = new DrakonPreviewProvider(context.extensionUri);
@@ -39,15 +40,18 @@ class DrakonPreviewProvider {
       // The JSON tab displays exactly this bounded document as inert text.
       // It is never executed, parsed by the webview, or sent outside the editor.
       const sourceText = typeof text === 'string' && text.length <= MAX_SIZE ? text : undefined;
-      let hierarchy;
+      let hierarchy,standaloneModel,modelError;
       if(!error&&document.uri.scheme==='file'&&document.uri.fsPath){
-        try{hierarchy=await resolveHierarchy(document.uri.fsPath,diagram,p=>{
-          const d=vscode.workspace.textDocuments?.find(x=>x.uri.scheme==='file'&&x.uri.fsPath===p&&x.isDirty);
-          return d?.getText();
-        },sourceText,graph);}catch(e){hierarchy={error:e.message};}
+        const buffer=p=>vscode.workspace.textDocuments?.find(x=>x.uri.scheme==='file'&&x.uri.fsPath===p&&x.isDirty)?.getText();
+        try{hierarchy=await resolveHierarchy(document.uri.fsPath,diagram,buffer,sourceText,graph);}catch(e){hierarchy={error:e.message};}
+        if(graph?.profile==='modes'&&!hierarchy?.machines){
+          try{standaloneModel=await readStandaloneModel(document.uri.fsPath,buffer);
+            if(graph.nodes.some(n=>n.id===standaloneModel?.initialMode)){graph.entry=[standaloneModel.initialMode];graph.note='Initial mode from sibling model contract; no user code executed.';}
+          }catch(e){modelError=String(e.message).slice(0,200);}
+        }
       }
       if(disposed||version!==revision)return;
-      analysisSnapshot={revision:version,sourceText,dsl,hierarchy};
+      analysisSnapshot={revision:version,sourceText,dsl,hierarchy,standaloneModel,modelError};
       void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText,dsl,railwayError,graph}
         : {type:'document',revision:version,diagram,sourceText,hierarchy,graph,dsl,railwayError})).catch(()=>{});
     };
@@ -93,12 +97,16 @@ class DrakonPreviewProvider {
       // document snapshot. The message contains no paths, source or code.
       if(!ready||disposed||!analysisSnapshot||message.revision!==revision||message.revision!==analysisSnapshot.revision||
         !Number.isSafeInteger(message.requestId)||message.requestId<=0||Object.keys(message).some(k=>!['type','requestId','revision','machine'].includes(k)))return;
-      const {hierarchy,sourceText,dsl}=analysisSnapshot;
+      const {hierarchy,sourceText,dsl,standaloneModel,modelError}=analysisSnapshot;
       const root=message.machine===null;
       if(!root&&(typeof message.machine!=='string'||!hierarchy?.machines||!Object.hasOwn(hierarchy.machines,message.machine)))return;
       const entry=hierarchy?.machines?.[root?hierarchy?.root:message.machine];
       let report;
-      try{report=analyzeLogic(root?sourceText:entry?.sourceText,{dsl,contract:entry?.logicContract});}
+      try{const selected=root?sourceText:entry?.sourceText,contract=entry?.modelContract??(root?standaloneModel:undefined);
+        report=analyzeLogic(selected,{dsl,contract:entry?.logicContract??contract});
+        report.modelCheck=checkModel(selected,{dsl,contract,domains:entry?.modelDomains});
+        if(modelError&&root&&report.modelCheck.status==='unknown')report.modelCheck.reason='Модель: '+modelError;
+      }
       catch(e){report={status:'unsupported',profile:'unknown',title:'Схема',entry:null,nodeCount:0,edgeCount:0,findings:[{level:'unknown',code:'analysis-error',text:'Не удалось завершить анализ: '+String(e.message).slice(0,200),refs:[]}],omitted:0,limitations:['Отсутствие замечаний не доказывает правильность программы.']};}
       if(!disposed&&message.revision===revision)void Promise.resolve(webview.postMessage({type:'logicResult',revision:message.revision,requestId:message.requestId,machine:message.machine,report})).catch(()=>{});
     }
