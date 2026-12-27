@@ -13,7 +13,7 @@
  function controls(){
   const available=net?net.choices(mark).filter(c=>c.enabled).length:0,exhausted=history.length>=PetriModel.limits.steps;
   $('play').textContent=running?'Пауза':'Пуск';$('play').setAttribute('aria-pressed',String(running));
-  $('play').disabled=!net||(!running&&(!available||exhausted||animating));
+  $('play').disabled=!net||(!running&&(!available||exhausted));
   $('step').disabled=!net||running||animating||!selected||exhausted;$('reset').disabled=!net;$('choice').disabled=!available||running||animating||exhausted;
  }
  function layout(){
@@ -119,11 +119,17 @@
  }
  $('choice').onchange=()=>{selected=$('choice').value;renderGraph(net.choices(mark));controls();};
  $('step').onclick=()=>perform();
- $('play').onclick=()=>{if(running){running=false;clearTimeout(timer);timer=null;controls();}else{running=true;controls();perform();}};
+ $('play').onclick=()=>{
+  if(running){running=false;clearTimeout(timer);timer=null;controls();return;}
+  // The model firing already committed, even if its movement markers are
+  // still animating. Accept Play now and let the existing animation timer
+  // schedule the next firing; do not drop the request or fire twice.
+  running=true;controls();if(!animating)perform();
+ };
  $('reset').onclick=()=>reset();
  $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;};
  window.addEventListener('message',e=>{
-  const d=e.data;if(d?.type!=='petri-document'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;revision=d.revision;
+  const d=e.data;if(d?.type!=='petri-document'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;revision=d.revision;$('status').dataset.revision=String(revision);
   cancel();net=null;mark=null;history=[];selected=null;last=null;svg.replaceChildren();$('main').hidden=true;
   $('title').textContent='Сеть Петри';$('status').textContent='Проверка модели…';$('source').textContent=typeof d.source==='string'?d.source:'';
   try{if(d.error)throw Error(d.error);net=PetriModel.compile(d.source);$('error').hidden=true;$('title').textContent=net.name;$('main').hidden=false;reset();}
