@@ -99,3 +99,9 @@ test('DSL provider shows structural graph and exact source, without native conve
  h.buffer(text);h.events.message.fire({type:'ready'});await sleep(150);
  const m=h.messages.at(-1);assert.equal(m.dsl,true);assert.equal(m.diagram,undefined);assert.equal(m.graph.title,'Order');assert.equal(m.sourceText,text);assert.equal(h.writes,0);h.events.dispose.fire();
 });
+
+test('strict native failure cannot render a native canvas; independent inert railway projection is explicit',async()=>{
+ const h=harness(),data=JSON.stringify({...JSON.parse(source),unknownMetadata:'not supported by native viewer'});
+ h.buffer(data);h.events.message.fire({type:'ready'});await sleep(150);
+ const m=h.messages.at(-1);assert.match(m.error,/Неизвестное поле/);assert.equal(m.diagram,undefined);assert.ok(m.graph.nodes.length>0);assert.equal(m.sourceText,data);assert.equal(h.writes,0);h.events.dispose.fire();
+});

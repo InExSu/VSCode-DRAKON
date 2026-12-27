@@ -11,7 +11,7 @@ const MAX_FILES=64, MAX_TOTAL=4*1024*1024;
 // network URI, shell, code snippets or model expressions are evaluated.
 async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined,rootSource,rootGraph){
   const dsl=typeof rootPath==='string'&&rootPath.endsWith('.dsl');
-  if(!rootPath||!(dsl?rootGraph?.nodes.some(n=>n.calls.length):rootDiagram&&Object.values(rootDiagram.items).some(n=>n.type==='insertion')))return undefined;
+  if(!rootPath||!(rootGraph?.profile==='modes'||(dsl?rootGraph?.nodes.some(n=>n.calls.length):rootDiagram&&Object.values(rootDiagram.items).some(n=>n.type==='insertion'))))return undefined;
   if(typeof constants.O_NOFOLLOW!=='number')return {error:'Безопасное раскрытие ссылок в этой ОС пока недоступно.'};
   const dir=await fs.realpath(path.dirname(rootPath));
   const root=path.basename(rootPath).replace(/(?:\.drakon(?:\.json)?|\.dsl)$/,'');
@@ -44,8 +44,9 @@ async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined,rootSo
   catch(e){return e.code==='ENOENT'?undefined:{error:'hierarchy.json: '+e.message};}
   if(manifest?.version!==1||!Array.isArray(manifest.machines)||manifest.machines.length>MAX_FILES||
       !manifest.machines.every(nameOK)||new Set(manifest.machines).size!==manifest.machines.length||
-      !manifest.machines.includes(manifest.root)||!manifest.machines.includes(root))
+      !manifest.machines.includes(manifest.root))
     return {error:'Неподдерживаемый hierarchy.json: ожидается формат 1 и список машин.'};
+  if(!manifest.machines.includes(root))return undefined;
   const allowed=new Set(manifest.machines), machines=Object.create(null), failures=new Map();
   async function load(name,diagram,sourceText,graph){
     if(Object.hasOwn(machines,name))return;

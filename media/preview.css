@@ -2,11 +2,11 @@
 * { box-sizing: border-box; }
 body { margin: 0; padding: 0; font: 13px var(--vscode-font-family, system-ui); color: var(--vscode-foreground,#222); background: var(--vscode-editor-background,#fff); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--vscode-panel-border,#b9c2c9); min-height: 50px; }
-.title { display: grid; gap: 3px; min-width: 0; }
+.title { display: grid; gap: 3px; min-width: 0; flex: 1; overflow: hidden; }
 .title strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.title span { opacity: .75; font-size: 11px; }
-.controls { display: flex; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-.view-switch { display: flex; gap: 2px; }
+.title span { opacity: .75; font-size: 11px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.controls { display: flex; gap: 5px; min-width:0; max-width:100%; flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.view-switch { display: flex; gap: 2px; flex-wrap:wrap; }
 .view-switch button[aria-pressed="true"] { outline: 2px solid var(--vscode-focusBorder,#1269bb); outline-offset: -2px; font-weight: 600; }
 .theme-label { display: flex; gap: 4px; align-items: center; }
 select { font: inherit; background: var(--vscode-dropdown-background,#fff); color: var(--vscode-dropdown-foreground,#222); border: 1px solid var(--vscode-dropdown-border,#9ba6ae); padding: 4px; max-width: 110px; }
@@ -34,7 +34,7 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 
 body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; border-color: #f0cf6b; }
 
-@media (max-width: 600px) { .toolbar { flex-wrap: wrap; } .controls { width: 100%; min-width: 0; justify-content: flex-start; flex-shrink: 1; } footer span:first-child { display: none; } }
+@media (max-width: 950px) { .toolbar { flex-wrap: wrap; } .controls { width: 100%; min-width: 0; justify-content: flex-start; flex-shrink: 1; } footer span:first-child { display: none; } }
 
 #hierarchy[hidden]{display:none}
 #viewport.has-hierarchy{overflow:auto}

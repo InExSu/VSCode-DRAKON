@@ -7,7 +7,7 @@
   let notesData, hoveredId, viewMode='diagram', themeMode='auto', valid=false;
   let sourceText, renderedError=true,rootGraph,rootRailwayError,rootError,dsl=false,focus=[];
   const hierarchyArea=byId('hierarchy');
-  let hierarchy, rootToggles=new Map(),childWidgets=new Map();
+  let hierarchy, rootToggles=new Map(),childWidgets=new Map(),hierarchyDirty=true;
   const expanded=new Set();
   const sourceView=byId('source-text'), themeSelect=byId('theme');
   const controls = ['minus','reset','plus','home'].map(byId);
@@ -45,6 +45,19 @@
     theme:semanticTheme(effectiveTheme())
   };
   const setStatus = value => { status.textContent = value; };
+  // Rebind the selected path by actual call label + declared machine when
+  // a generator renumbers native insertion IDs. Do not guess ambiguous links.
+  function rebindFocus(oldBundle,newBundle,path){
+    let oldEntry=oldBundle?.machines?.[oldBundle.root],newEntry=newBundle?.machines?.[newBundle.root],rebased=[];
+    for(const id of path){
+      const old=oldEntry?.calls?.[id];if(!old||old.error)break;
+      const matches=Object.entries(newEntry?.calls||{}).filter(([,c])=>!c.error&&c.label===old.label&&c.machine===old.machine);
+      const next=matches.find(([key])=>key===id)||(matches.length===1?matches[0]:undefined);
+      if(!next||!newBundle.machines[next[1].machine])break;
+      rebased.push(next[0]);oldEntry=oldBundle.machines[old.machine];newEntry=newBundle.machines[next[1].machine];
+    }
+    return rebased;
+  }
   function location(){
     let machine=hierarchy?.root,entry=hierarchy?.machines?.[machine],trail=machine?[machine]:[],path=[];
     for(const id of focus){
@@ -56,14 +69,14 @@
     const root=!path.length;
     const calls=Object.entries(entry?.calls||{}).filter(([,c])=>c.machine&&!trail.includes(c.machine)&&hierarchy.machines[c.machine]&&trail.length<16).map(([id,c])=>({id,...c}));
     return {key:JSON.stringify([hierarchy?.root||'',...path]),trail,path,hasParent:!root,calls,
-      graph:entry?.graph||(root?rootGraph:undefined),error:entry?.railwayError||(root?rootRailwayError||rootError:undefined),
+      graph:entry?.graph||(root?rootGraph:undefined),error:entry?.railwayError||(root?rootRailwayError||(!rootGraph?rootError:undefined):undefined),
       text:root?sourceText:entry?.sourceText};
   }
   function setFocus(path,scroll=false){
     focus=[...path];const loc=location();
-    for(let i=1;i<=loc.path.length;i++)expanded.add(hierarchy.root+'/'+loc.path.slice(0,i).join('/'));
+    for(let i=1;i<=loc.path.length;i++){const key=hierarchy.root+'/'+loc.path.slice(0,i).join('/');if(!expanded.has(key))hierarchyDirty=true;expanded.add(key);}
     updateView();
-    if(viewMode==='diagram'&&scroll){renderHierarchy();scrollFocus();}
+    if(viewMode==='diagram'&&scroll){if(hierarchyDirty)renderHierarchy();scrollFocus();}
   }
   function scrollFocus(){
     if(!focus.length){byId('viewport').scrollTop=0;return;}
@@ -77,6 +90,7 @@
   function updateView() {
     const json=viewMode==='json',rail=viewMode==='railway',diagramView=viewMode==='diagram';
     const loc=location();
+    byId('footer-help').textContent=rail?'Колесо — масштаб · перетаскивание — панорама · рельсы показывают связи, не симуляцию':json?'Исходный текст — только просмотр':'Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама';
     area.classList.toggle('not-visible',!diagramView);
     area.setAttribute('aria-hidden',String(!diagramView));
     sourceView.hidden=!json;
@@ -107,8 +121,9 @@
   }
   const noEdit = {stop(){},pushEdit(){}};
   function renderHierarchy(){
-    hierarchyArea.replaceChildren();rootToggles=new Map();childWidgets=new Map();
-    if(!hierarchy||viewMode!=='diagram'||dsl)return;
+    if(viewMode!=='diagram'){hierarchyDirty=true;return;}
+    hierarchyDirty=false;hierarchyArea.replaceChildren();rootToggles=new Map();childWidgets=new Map();
+    if(!hierarchy||dsl)return;
     function note(parent,text){const p=document.createElement('p');p.className='hierarchy-note';p.textContent=text;parent.append(p);}
     if(hierarchy.error){note(hierarchyArea,hierarchy.error);return;}
     note(hierarchyArea,'Вставки · нажмите на иконку схемы или раскройте соответствующий блок');
@@ -213,13 +228,14 @@
         const doc = pending; pending = undefined;
         if (doc.revision <= renderedRevision) continue;
         renderedRevision = doc.revision;
-        const wasDsl=dsl;dsl=Boolean(doc.dsl);
+        const wasDsl=dsl;dsl=Boolean(doc.dsl);document.body.dataset.sourceFormat=dsl?'dsl':'native';
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;
         rootGraph=doc.graph;rootRailwayError=doc.railwayError;rootError=doc.error;
         if(dsl&&!wasDsl&&viewMode==='diagram')viewMode='railway';
         if (doc.error) { errorView(doc.error); continue; }
-        if(hierarchy?.root!==doc.hierarchy?.root){expanded.clear();focus=[];}
-        hierarchy=doc.hierarchy;location();
+        if(wasDsl!==dsl||hierarchy?.root!==doc.hierarchy?.root){expanded.clear();focus=[];}
+        else focus=rebindFocus(hierarchy,doc.hierarchy,focus);
+        hierarchy=doc.hierarchy;const loc=location();for(let i=1;i<=loc.path.length;i++)expanded.add(hierarchy.root+'/'+loc.path.slice(0,i).join('/'));
         if(dsl){
           area.replaceChildren();widget=undefined;current=undefined;updateNotes();renderHierarchy();
           title.textContent=rootGraph?.title||'ДРАКОН DSL';
@@ -244,15 +260,22 @@
           renderedError=false;
           enable(true); updateView(); renderHierarchy();
           if (initial) { widget.setZoom(zoom); widget.goHome(); }
-          byId('reset').textContent=Math.round(widget.getZoom()/100)+'%';
+          if(viewMode==='diagram')byId('reset').textContent=Math.round((focusedWidget()?.getZoom()||widget.getZoom())/100)+'%';
           setStatus(Object.keys(doc.diagram.items).length+' иконок');
         } catch(e) { errorView(e.message); }
       }
-    } finally { running=false; if(layoutDirty){layoutDirty=false;resize();} }
+    } finally {
+      running=false;
+      // A hierarchy can shrink the canvas, then disappear while an async
+      // setDiagram is still in flight. A ResizeObserver notification alone
+      // is not sufficient: compare the actual canvas against current area.
+      const canvas=area.querySelector('canvas'),[w,h]=measure();
+      if(layoutDirty||(canvas&&(canvas.width!==w||canvas.height!==h))){layoutDirty=false;resize();}
+    }
   }
   enable(false);
   applyTheme(); updateView();
-  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram'){renderHierarchy();scrollFocus();}});
+  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
   byId('focus-parent').addEventListener('click',()=>setFocus(focus.slice(0,-1),true));
   themeSelect.addEventListener('change',()=>{themeMode=themeSelect.value;applyTheme();});
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);

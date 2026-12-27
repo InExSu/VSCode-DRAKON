@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {parseDiagram} = require('../src/diagram');
+const {parse:parseRailway}=require('../src/railway-graph');
 const {makeHtml}=require('../src/html');
 const {resolveHierarchy}=require('../src/hierarchy');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -82,8 +83,7 @@ async function run(){
       await page.waitForFunction(({name,count})=>document.getElementById('title').textContent===name &&
         document.getElementById('status').textContent===count+' иконок' &&
         document.getElementById('message').hidden,{name:diagram.name,count:Object.keys(diagram.items).length});
-      await page.waitForFunction(()=>document.querySelector('#area canvas') &&
-        window.renderedTexts.length>0);
+      try{await page.waitForFunction(()=>{const area=document.querySelector('#area'),canvas=area.querySelector('canvas'),rect=area.getBoundingClientRect();return canvas&&window.renderedTexts.length>0&&Math.abs(canvas.width-Math.floor(rect.width))<=1&&Math.abs(canvas.height-Math.floor(rect.height))<=1;});}catch(e){console.error('CANVAS_LAYOUT',await page.evaluate(()=>{const a=document.querySelector('#area'),c=a?.querySelector('canvas'),r=a.getBoundingClientRect(),cr=c?.getBoundingClientRect();return {area:[r.width,r.height],canvas:[c?.width,c?.height,cr?.width,cr?.height],viewport:document.querySelector('#viewport').className,visibility:a.className,source:document.querySelector('#title').textContent,window:[innerWidth,innerHeight],texts:window.renderedTexts.length,body:document.body.scrollHeight};}));throw e;}
       const texts=await page.evaluate(()=>window.renderedTexts.join(' '));
       if(!expectText) assert.match(texts,/[А-Яа-я]/u);
       if(expectText) assert.ok(texts.includes(expectText),JSON.stringify(texts.slice(0,250)));
@@ -307,6 +307,120 @@ async function run(){
     assert.ok(await page.locator('#source-text').isVisible());
     await page.getByRole('button',{name:'Схема',exact:true}).click();
     checked('Narrow split editor keeps view controls usable');
+    // Medium editor widths previously let the title's span overlap the mode
+    // buttons. Physical clicks (not forced) exercise each control with a long title.
+    await page.setViewportSize({width:850,height:650});
+    const longTitle=JSON.stringify({...JSON.parse(fixture('minimal')),name:'Длинное название схемы '.repeat(8)});
+    await send({type:'document',revision:++rev,diagram:parseDiagram(longTitle),sourceText:longTitle});
+    await page.waitForFunction(()=>document.querySelector('#title').textContent.startsWith('Длинное название схемы'));
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    assert.ok(await page.locator('#source-text').isHidden());
+    checked('Medium width toolbar title does not intercept physical mode clicks');
+
+    // Unified native/railway/source views share one selected hierarchy path.
+    await page.setViewportSize({width:1360,height:900});
+    const fullPath=path.join(__dirname,'fixtures/hierarchy/order.drakon'),fullSource=fs.readFileSync(fullPath,'utf8'),fullDiagram=parseDiagram(fullSource),fullGraph=parseRailway(fullSource,'.drakon');
+    const fullHierarchy=await resolveHierarchy(fullPath,fullDiagram,()=>undefined,fullSource,fullGraph);
+    const fullDoc={type:'document',diagram:fullDiagram,sourceText:fullSource,graph:fullGraph,hierarchy:fullHierarchy};
+    await send({...fullDoc,revision:++rev});await page.waitForFunction(()=>document.querySelector('#title').textContent==='Управление заказом');
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('#railway-world .node').length===6);
+    await page.getByRole('button',{name:'CHECKING',exact:true}).click();
+    await page.getByRole('button',{name:'Открыть fulfillment →',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('order / fulfillment'));
+    const routes=()=>page.locator('#railway-world .edge').evaluateAll(es=>es.map(e=>[e.dataset.from,e.dataset.to,e.getAttribute('aria-label'),e.querySelector('.track').getAttribute('d')]));
+    const edges=await routes();
+    await page.getByRole('button',{name:'Оптимизировать',exact:true}).click();assert.match(await page.locator('#railway-summary').textContent(),/2 → 0/);
+    assert.deepEqual((await routes()).map(e=>e.slice(0,3)),edges.map(e=>e.slice(0,3)));
+    assert.ok(await page.locator('#railway-world .edge').evaluateAll(es=>es.every(e=>e.querySelectorAll('.track').length===1&&!e.querySelector('.track').hasAttribute('marker-end')&&getComputedStyle(e.querySelector('.hit')).strokeWidth==='18px')));
+    await page.getByRole('button',{name:/NEW → PAYMENT/}).press('Enter');assert.match(await page.locator('#railway-details').textContent(),/Товар зарезервирован/);
+    const lightRail=await page.locator('#railway-world .track').first().evaluate(e=>getComputedStyle(e).stroke);
+    await page.locator('#theme').selectOption('dark');assert.notEqual(await page.locator('#railway-world .track').first().evaluate(e=>getComputedStyle(e).stroke),lightRail);
+    await page.locator('#theme').selectOption('light');
+    if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-railway.png'});
+    await page.getByRole('button',{name:'Исходный вид',exact:true}).click();assert.deepEqual(await routes(),edges);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),fullHierarchy.machines.fulfillment.sourceText);
+    if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-source.png'});
+    await page.getByRole('button',{name:'Схема',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===1);
+    assert.equal(await page.locator('#location').textContent(),'order / fulfillment');
+    if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-scheme.png'});
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();assert.deepEqual(await routes(),edges);
+    await page.getByRole('button',{name:'PAYMENT',exact:true}).click();await page.getByRole('button',{name:'Открыть payment →',exact:true}).click();
+    assert.match(await page.locator('#railway-title').textContent(),/order \/ fulfillment \/ payment/);
+    await page.locator('#plus').click();await page.locator('#plus').click();
+    const zoomBefore=await page.locator('#reset').textContent(),transformBefore=await page.locator('#railway-world').getAttribute('transform');
+    const changed=JSON.parse(fullHierarchy.machines.payment.sourceText);changed.name='Оплата обновлена';
+    const updated=JSON.parse(JSON.stringify(fullHierarchy));updated.machines.payment.sourceText=JSON.stringify(changed);updated.machines.payment.diagram=parseDiagram(updated.machines.payment.sourceText);updated.machines.payment.graph=parseRailway(updated.machines.payment.sourceText,'.drakon');
+    await send({...fullDoc,hierarchy:updated,revision:++rev});await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('Оплата обновлена'));
+    assert.equal(await page.locator('#reset').textContent(),zoomBefore);assert.equal(await page.locator('#railway-world').getAttribute('transform'),transformBefore);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),updated.machines.payment.sourceText);
+    await page.getByRole('button',{name:'Схема',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===2);assert.match(await page.locator('#location').textContent(),/payment/);
+    // A schema generator may renumber insertion IDs without changing the
+    // call contract. Rebind the semantic location instead of losing the child.
+    const renumber=JSON.parse(fullSource),oldId=Object.keys(updated.machines.order.calls)[0],newId='renumbered-insertion';
+    renumber.items[newId]=renumber.items[oldId];delete renumber.items[oldId];
+    for(const item of Object.values(renumber.items))for(const k of ['one','two','side'])if(item[k]===oldId)item[k]=newId;
+    const regenerated=JSON.stringify(renumber),newDiagram=parseDiagram(regenerated),newGraph=parseRailway(regenerated,'.drakon');
+    const regeneratedHierarchy=await resolveHierarchy(fullPath,newDiagram,()=>undefined,regenerated,newGraph);
+    regeneratedHierarchy.machines.payment=updated.machines.payment;
+    await send({type:'document',revision:++rev,diagram:newDiagram,sourceText:regenerated,graph:newGraph,hierarchy:regeneratedHierarchy});
+    await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===2&&document.querySelector('#location').textContent==='order / fulfillment / payment');
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
+    assert.equal(await page.locator('#source-text').textContent(),updated.machines.payment.sourceText);
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    checked('Unified native canvas, optimized railway, exact child source and child external update preserve hierarchy location');
+    // Repeated native insertion labels are distinct IDs, not guessed links.
+    const repeated=JSON.parse(fullSource),firstId=Object.keys(fullHierarchy.machines.order.calls)[0],secondId='repeat-call';
+    repeated.items[secondId]={...repeated.items[firstId]};repeated.items[firstId].one=secondId;
+    const repeatedSource=JSON.stringify(repeated),repeatedDiagram=parseDiagram(repeatedSource),repeatedGraph=parseRailway(repeatedSource,'.drakon');
+    const repeatedHierarchy=await resolveHierarchy(fullPath,repeatedDiagram,()=>undefined,repeatedSource,repeatedGraph);
+    await send({type:'document',revision:++rev,diagram:repeatedDiagram,sourceText:repeatedSource,graph:repeatedGraph,hierarchy:repeatedHierarchy});
+    await page.waitForFunction(()=>document.querySelector('#title').textContent==='Управление заказом');
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    while(await page.locator('#railway-back').isVisible())await page.locator('#railway-back').click();
+    await page.getByRole('button',{name:'CHECKING',exact:true}).press('Enter');
+    assert.equal(await page.locator('#railway-calls button').count(),2);
+    await page.getByRole('button',{name:'Открыть fulfillment → · вставка repeat-call',exact:true}).click();
+    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-path="order/repeat-call"] .hierarchy-disclosure')?.getAttribute('aria-expanded')==='true');
+    checked('Repeated native insertion labels offer explicit IDs and round-trip to the chosen disclosure');
+    // DSL is not silently converted into an unrelated native file.
+    const dslFile=path.join(__dirname,'fixtures/hierarchy/order.dsl'),dslSource=fs.readFileSync(dslFile,'utf8'),dslGraph=parseRailway(dslSource,'.dsl');
+    const dslHierarchy=await resolveHierarchy(dslFile,undefined,()=>undefined,dslSource,dslGraph);
+    await send({type:'document',revision:++rev,dsl:true,sourceText:dslSource,graph:dslGraph,hierarchy:dslHierarchy});
+    await page.waitForFunction(()=>document.querySelector('#railway-view').getAttribute('aria-pressed')==='true'&&document.querySelectorAll('#railway-world .node').length===6);
+    await page.getByRole('button',{name:'Схема',exact:true}).click();assert.match(await page.locator('#message').textContent(),/геометрия недоступна/);assert.equal(await page.locator('#area canvas').count(),0);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),dslSource);
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();await page.getByRole('button',{name:'CHECKING',exact:true}).click();await page.getByRole('button',{name:'Открыть fulfillment →',exact:true}).click();
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),dslHierarchy.machines.fulfillment.sourceText);
+    checked('DSL optional preview uses exact DSL and real hierarchy, native conversion explicitly unavailable');
+    const long=fs.readFileSync(path.join(__dirname,'fixtures/long-route.dsl'),'utf8'),longGraph=parseRailway(long,'.dsl');
+    await send({type:'document',revision:++rev,dsl:true,sourceText:long,graph:longGraph});await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.waitForFunction(n=>document.querySelectorAll('#railway-world .node').length===n,longGraph.nodes.length);
+    const straight=await routes();
+    await page.getByRole('button',{name:'Змейка',exact:true}).click();await page.waitForFunction(()=>+document.querySelector('#railway-svg').dataset.bands>1);
+    const bands=+(await page.locator('#railway-svg').getAttribute('data-bands'));
+    await page.setViewportSize({width:620,height:800});await page.waitForFunction(n=>+document.querySelector('#railway-svg').dataset.bands>n,bands);
+    assert.deepEqual((await routes()).map(e=>e.slice(0,3)),straight.map(e=>e.slice(0,3)));
+    await page.getByRole('button',{name:'Выпрямить',exact:true}).click();assert.deepEqual(await routes(),straight);
+    await page.getByRole('button',{name:'Оптимизировать',exact:true}).click();assert.match(await page.locator('#railway-summary').textContent(),/0 → 0/);
+    await page.getByRole('button',{name:'Исходный вид',exact:true}).click();
+    const stale=rev;
+    await send({type:'document',revision:++rev,dsl:true,error:'Invalid mode',railwayError:'Invalid mode',sourceText:'# bad'});
+    await page.waitForFunction(()=>!document.querySelector('#railway-error').hidden);assert.equal(await page.locator('#railway-world .node').count(),0);
+    await send({type:'document',revision:stale,dsl:true,sourceText:long,graph:longGraph});assert.equal(await page.locator('#railway-world .node').count(),0);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),'# bad');
+    checked('Integrated long Snake resize, exact restore, optimization unchanged and invalid/stale DSL');
+    const doubleDsl='# Choice\n  ? Ready?\n    да:\n    нет:\n  Continue\n',doubleGraph=parseRailway(doubleDsl,'.dsl');
+    await send({type:'document',revision:++rev,dsl:true,sourceText:doubleDsl,graph:doubleGraph});await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#title').textContent==='Choice');
+    for(const guard of doubleGraph.edges.filter(e=>e.label==='да'||e.label==='нет')){await page.getByRole('button',{name:guard.from+' → '+guard.to+' '+guard.label,exact:true}).press('Enter');assert.match(await page.locator('#railway-details').textContent(),new RegExp(guard.label));}
+    assert.equal(await page.locator('#railway-world .edge').count(),doubleGraph.edges.length);
+    checked('Parallel guarded tracks remain distinct and keyboard selectable');
+
+    assert.deepEqual(unexpected,[]);assert.deepEqual(await page.evaluate(()=>window.hostMessages),[{type:'ready'}]);
+    assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);
     assert.deepEqual(errors,[]);
     assert.deepEqual(violations,[]);
     console.log('RESULT',checks+' browser scenarios passed; errors=0; external requests=0; assets='+new Set(requested).size);

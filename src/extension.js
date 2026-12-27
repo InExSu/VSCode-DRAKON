@@ -30,8 +30,8 @@ class DrakonPreviewProvider {
       const dsl=/\.dsl$/i.test(document.uri.fsPath||document.uri.toString());
       try { if (!error&&!dsl) diagram = parseDiagram(text); }
       catch (e) { error = e.message; }
-      if(!error){
-        try{if(typeof text!=='string'||text.length>MAX_SIZE)throw Error('Файл слишком большой.');graph=parseRailway(dsl?text:JSON.stringify(diagram),dsl?'.dsl':'.drakon');}
+      if(!error||(!dsl&&typeof text==='string'&&text.length<=MAX_SIZE)){
+        try{if(typeof text!=='string'||text.length>MAX_SIZE)throw Error('Файл слишком большой.');graph=parseRailway(dsl?text:diagram?JSON.stringify(diagram):text,dsl?'.dsl':'.drakon');}
         catch(e){railwayError=e.message;if(dsl)error=e.message;}
       }
       // The JSON tab displays exactly this bounded document as inert text.
@@ -45,7 +45,7 @@ class DrakonPreviewProvider {
         },sourceText,graph);}catch(e){hierarchy={error:e.message};}
       }
       if(disposed||version!==revision)return;
-      void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText,dsl,railwayError}
+      void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText,dsl,railwayError,graph}
         : {type:'document',revision:version,diagram,sourceText,hierarchy,graph,dsl,railwayError})).catch(()=>{});
     };
     const refresh = (disk=false) => {

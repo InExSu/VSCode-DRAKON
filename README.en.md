@@ -2,7 +2,7 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.3.0-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.4.0_candidate-orange)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Русский](README.md) · **English**
@@ -18,17 +18,29 @@ DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sendin
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="DRAKON diagram preview in VS Code" width="900">
 
-## Features in version 0.3.0
+## Features in the 0.4.0 candidate
 
-Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) or use the version-specific VSIX above.
+0.4.0 is a candidate and has not been published. The latest published package is available via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) or the 0.3.0 VSIX above.
 
 - `*.drakon` and `*.drakon.json`: native DrakonHub JSON with `type: "drakon"` and an `items` dictionary. Compatible DrakonWidget JSON with `name` and `items` but no `type` is also recognized by its structure, not merely the file extension.
 - Native DrakonWidget 1.5.7 layout, including silhouettes, questions, loops, parallel branches and Russian text.
 - Preview updates when an agent modifies the source file; the ordinary text editor remains available (**Reopen Editor With… → Text Editor**).
 - Zoom, scrolling, drag to pan, go to diagram start, and readable JSON/graph errors.
-- **Diagram / JSON** controls switch between the diagram and the exact read-only source text, including when the JSON is invalid.
+- **Diagram / Railway / Source** controls switch between three views in the same editor. Source displays the exact read-only text of the selected machine, including when the JSON is invalid.
 - Semantic colors distinguish decisions, loops, calls and waits; light, dark and automatic themes follow the selected VS Code theme. Connecting lines are light on dark backgrounds and dark on light backgrounds, including high-contrast themes.
 - Description and hints (`description`, `hint`) are displayed as plain text. A reachable, named nonterminating branch with a pause in every cycle is displayed with a warning rather than a preview error.
+
+## Railway — 0.4.0
+
+Three modes in one tab: **Схема** (Diagram) · **Железная дорога** (Railway) · **Исходник** (Source). Native DrakonWidget layout remains unchanged. The railway integrates [DRAKON Railway 0.1.3](https://github.com/InExSu/VS-Code_DRAKON-2-RailWay/tree/ef06be20fe53dec3b6ad97be4fce3e78bb15cec8): stations and actual transitions, single tracks without arrowheads, exact guard/direction/actions in details, Snake / Straighten and Optimize / Original view. Optimization scores SVG path crossings and only accepts reductions without increased obstructions (up to 100 nodes, 120 edges, 24 candidates; not a global optimum). Actual `fulfillment` fixture: 2 → 0.
+
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/unified-railway.png" alt="Railway view in the same DRAKON Preview editor" width="900">
+
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/unified-scheme.png" alt="The same selected child in native diagram view" width="900">
+
+Open native or canonical `.dsl` via **Reopen Editor With… → DRAKON Preview** (optional for DSL, leaving the ordinary text editor intact). DSL supports Railway and exact Source. Diagram explains native geometry is unavailable; it does not substitute a different file. Hierarchy v1 reads only same-folder files of the corresponding format and model contracts, without symlinks. Insertions navigate to the same child; repeated native labels offer explicit real insertion IDs rather than guessing the instance. Parent returns one level; switching views preserves the selected machine and path. Source is never modified. No code or DSL is executed. Concurrent composition is not supported as a hierarchy bundle. The native validator is unchanged; independently supported Railway structural projection may be available even when native canvas validation rejects a file.
+
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/unified-source.png" alt="Exact read-only source of the selected machine" width="900">
 
 ## Hierarchy preview
 
@@ -39,7 +51,7 @@ a hand-maintained tree or evaluating expressions. Click an insertion icon
 or its disclosure button below the diagram to expand the child inside
 the same editor; child insertions expand recursively. Multiple branches
 can remain open, and collapsing removes their descendants. Changes to
-child files refresh the view; JSON remains the exact open source, read-only.
+child files refresh the view; Source shows the exact selected file, read-only.
 
 The first profile supports local hierarchy v1 bundles in one directory
 only: no symlinks, remote files or arbitrary paths; at most 64 machines,
@@ -107,13 +119,17 @@ npm run test:package
 npm run test:desktop
 ```
 
-The verified `dist/vscode-drakon-0.3.0.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
+The verified `dist/vscode-drakon-0.4.0.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml) runs Node tests, Chromium tests, actual desktop VS Code checks and packaging on a clean checkout. A successful run stores the VSIX and its SHA-256 as a temporary artifact (7 days) which can be downloaded from that run. The badge reports the real workflow result; status may be unavailable until the first run on main. CI does not publish to Marketplace or create a GitHub Release.
 
 DrakonWidget is vendored locally under its original Unlicense; see [NOTICE](media/vendor/NOTICE.md). The extension code uses MIT (see LICENSE). README badges are GitHub/badge links; the diagram viewer makes no network requests.
 
-### Verification of version 0.3.0
+### Verification of the 0.4.0 candidate
+
+Locally: 121 Node tests, 37 actual Chromium scenarios and 6 VSIX package checks. Native/DSL parity, exact guards, 2 → 0 crossings, Snake, restoring original layout, selected child and exact source after atomic refresh, preserved zoom, repeated insertion IDs, invalid references and zero network/writes are checked. CI runs these checks and actual VS Code stable + 1.85.0; see the exact commit's CI result. Desktop Windows/macOS have not been separately tested.
+
+### Historical verification of version 0.3.0
 
 Four unchanged RU/EN diagrams from [drakon-flowcharts](https://github.com/240974a/drakon-flowcharts/tree/89bfda05a150af94e317b75a7e44e8f04b83b519/samples) are included as test data (MIT, see `tests/fixtures/upstream/NOTICE.md`). Compatibility improved from 0/4 to 4/4, while malformed references, unmatched loops, orphan branches and pause bypasses are still rejected.
 
