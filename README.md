@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.4.0_candidate-orange)](package.json)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Русский** · [English](README.en.md)
 
-**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Скачать DRAKON Preview 0.3.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.3.0/vscode-drakon-0.3.0.vsix)**
+**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Скачать DRAKON Preview 0.4.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.4.0/vscode-drakon-0.4.0.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Дракон и русалка над океаном" width="420">
@@ -18,9 +18,9 @@
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="Просмотр ДРАКОН-схемы в VS Code" width="900">
 
-## Что работает в кандидате версии 0.4.0
+## Что работает в версии 0.4.0
 
-0.4.0 — кандидат, публикация пока не выполнена. Последний опубликованный пакет доступен из [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) или по ссылке 0.3.0 сверху.
+Установите расширение из [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) или скачайте VSIX по ссылке сверху.
 
 - `*.drakon`, `*.drakon.json`: JSON DrakonHub с `type: "drakon"` и словарём `items`. Совместимый JSON DrakonWidget с `name` и `items` без `type` тоже определяется по структуре, а не только по расширению.
 - Нативная геометрия DrakonWidget 1.5.7, включая силуэты, вопросы, циклы, параллельные ветви и подписи по-русски.
@@ -126,7 +126,7 @@ npm run test:desktop
 
 DrakonWidget включён локально с исходной лицензией Unlicense; см. [NOTICE](media/vendor/NOTICE.md). Код расширения MIT (см. LICENSE). Иконки README являются ссылками на GitHub/бейджи; просмотр схем не делает сетевых запросов.
 
-### Проверка кандидата 0.4.0
+### Проверка версии 0.4.0
 
 Локально: 121 тест Node, 38 реальных Chromium-сценариев и 6 проверок состава VSIX. Проверяются нативная и DSL-проекции, точные guards, 2 → 0 пересечений, «Змейка», возвращение исходного вида, выбранная дочерняя машина и её исходник после атомарного обновления, сохранение масштаба, повторные вставки, отказ при недопустимых связях и отсутствие сети/записи. CI выполняет те же проверки и реальные VS Code stable + 1.85.0; смотрите результат exact CI для нужного коммита. Настольные Windows/macOS отдельно не проверены.
 

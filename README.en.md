@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.4.0_candidate-orange)](package.json)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Русский](README.md) · **English**
 
-**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.3.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.3.0/vscode-drakon-0.3.0.vsix)**
+**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.4.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.4.0/vscode-drakon-0.4.0.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
@@ -18,9 +18,9 @@ DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sendin
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="DRAKON diagram preview in VS Code" width="900">
 
-## Features in the 0.4.0 candidate
+## Features in version 0.4.0
 
-0.4.0 is a candidate and has not been published. The latest published package is available via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) or the 0.3.0 VSIX above.
+Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) or use the version-specific VSIX above.
 
 - `*.drakon` and `*.drakon.json`: native DrakonHub JSON with `type: "drakon"` and an `items` dictionary. Compatible DrakonWidget JSON with `name` and `items` but no `type` is also recognized by its structure, not merely the file extension.
 - Native DrakonWidget 1.5.7 layout, including silhouettes, questions, loops, parallel branches and Russian text.
@@ -125,7 +125,7 @@ The verified `dist/vscode-drakon-0.4.0.vsix` and its `.sha256` checksum are crea
 
 DrakonWidget is vendored locally under its original Unlicense; see [NOTICE](media/vendor/NOTICE.md). The extension code uses MIT (see LICENSE). README badges are GitHub/badge links; the diagram viewer makes no network requests.
 
-### Verification of the 0.4.0 candidate
+### Verification of version 0.4.0
 
 Locally: 121 Node tests, 38 actual Chromium scenarios and 6 VSIX package checks. Native/DSL parity, exact guards, 2 → 0 crossings, Snake, restoring original layout, selected child and exact source after atomic refresh, preserved zoom, repeated insertion IDs, invalid references and zero network/writes are checked. CI runs these checks and actual VS Code stable + 1.85.0; see the exact commit's CI result. Desktop Windows/macOS have not been separately tested.
 
