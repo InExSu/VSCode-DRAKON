@@ -9,8 +9,9 @@ body[data-diagram-theme="light"] #railway-panel{--bg:#eaf1ef;--panel:#f9fcfa;--i
 #railway-svg{width:100%;height:100%;touch-action:none;display:block;cursor:grab}
 #railway-svg:active{cursor:grabbing}
 #railway-panel .track{fill:none;stroke:var(--rail);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+#railway-panel .track-arrow{fill:none;stroke:var(--rail);stroke-width:3;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
 #railway-panel .hit{fill:none;stroke:transparent;stroke-width:18;cursor:pointer}
-#railway-panel .edge:hover .track,#railway-panel .edge:focus .track,#railway-panel .edge.selected .track{stroke:var(--accent);stroke-width:4}
+#railway-panel .edge:hover .track,#railway-panel .edge:focus .track,#railway-panel .edge.selected .track,#railway-panel .edge:hover .track-arrow,#railway-panel .edge:focus .track-arrow,#railway-panel .edge.selected .track-arrow{stroke:var(--accent);stroke-width:4}
 #railway-panel .edge text{font-size:10px;fill:var(--gold);paint-order:stroke;stroke:var(--bg);stroke-width:4}
 #railway-panel .node{cursor:pointer}
 #railway-panel .node rect{stroke:#527d86;stroke-width:2;fill:#1a3642}
@@ -49,6 +50,7 @@ body[data-diagram-theme="light"] #railway-panel .node.terminal rect{fill:#d7eadc
 #railway-panel{--witness:#e5a3ff;--witness-start:#a8f48b;--witness-end:#ff9999}
 body[data-diagram-theme="light"] #railway-panel{--witness:#841caf;--witness-start:#287908;--witness-end:#c51d28}
 #railway-panel .edge.witness-track .track{stroke:var(--witness);stroke-width:6}
+#railway-panel .edge.witness-track .track-arrow{stroke:var(--witness);stroke-width:3}
 #railway-panel .node.witness-node rect{stroke:var(--witness);stroke-width:3}
 #railway-panel .node.witness-start rect{stroke:var(--witness-start);stroke-width:5}
 #railway-panel .node.witness-end rect{stroke:var(--witness-end);stroke-width:5}

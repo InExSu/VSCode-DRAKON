@@ -481,9 +481,9 @@ async function run(){
     const long=fs.readFileSync(path.join(__dirname,'fixtures/long-route.dsl'),'utf8'),longGraph=parseRailway(long,'.dsl');
     await send({type:'document',revision:++rev,dsl:true,sourceText:long,graph:longGraph});await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
     await page.waitForFunction(n=>document.querySelectorAll('#railway-world .node').length===n,longGraph.nodes.length);
-    const straight=await routes();
+    const straight=await routes();assert.equal(await page.locator('#railway-world .track-arrow').count(),0);
     await page.getByRole('button',{name:'Змейка',exact:true}).click();await page.waitForFunction(()=>+document.querySelector('#railway-svg').dataset.bands>1);
-    const bands=+(await page.locator('#railway-svg').getAttribute('data-bands'));
+    const bands=+(await page.locator('#railway-svg').getAttribute('data-bands'));assert.equal(await page.locator('#railway-world .track-arrow').count(),0);
     await page.setViewportSize({width:620,height:800});await page.waitForFunction(n=>+document.querySelector('#railway-svg').dataset.bands>n,bands);
     assert.deepEqual((await routes()).map(e=>e.slice(0,3)),straight.map(e=>e.slice(0,3)));
     await page.getByRole('button',{name:'Выпрямить',exact:true}).click();assert.deepEqual(await routes(),straight);
@@ -556,11 +556,26 @@ async function run(){
     if(await page.locator('#railway-wrap').textContent()==='Змейка')await page.locator('#railway-wrap').click();
     await page.waitForFunction(()=>+document.querySelector('#railway-svg').dataset.bands>1);
     const bounds=await page.locator('#railway-world').evaluate(el=>{const b=el.getBBox();return [Math.ceil(b.width+48),Math.ceil(b.height+48)]});
+    const arrows=()=>page.locator('#railway-world .edge').evaluateAll(es=>es.filter(e=>e.querySelector('.track-arrow')).map(e=>e.dataset.id));
+    const marked=await arrows();assert.equal(marked.length,6);
+    const checkArrowColour=()=>page.locator('#railway-world .track-arrow').evaluateAll(es=>es.every(a=>getComputedStyle(a).stroke===getComputedStyle(a.parentElement.querySelector('.track')).stroke));
+    assert.ok(await checkArrowColour());
+    const arrowEdge=page.locator('#railway-world .edge:has(.track-arrow)').first();
+    await arrowEdge.press('Enter');assert.ok(await arrowEdge.evaluate(e=>e.classList.contains('selected')&&getComputedStyle(e.querySelector('.track')).stroke===getComputedStyle(e.querySelector('.track-arrow')).stroke));
+    await page.locator('#railway-world .node').first().press('Enter');
+    await page.locator('#railway-optimize').click();assert.deepEqual(await arrows(),marked);
+    await page.locator('#railway-optimize').click();assert.deepEqual(await arrows(),marked);
     const rail=await exportPng('railway');assert.ok(rail.info.w>=bounds[0]-16&&rail.info.h>=bounds[1]-16,'entire SVG world fits in PNG');assert.ok(rail.info.h>900);
     assert.deepEqual(rail.info.background,[234,241,239,255]);
+    // Remove only the presentation chevrons in the test DOM. Export from
+    // the unchanged graph with identical routes and compare actual pixels.
+    await page.evaluate(()=>{window.testArrows=[...document.querySelectorAll('#railway-world .track-arrow')].map(el=>({el,parent:el.parentElement,next:el.nextSibling}));for(const {el} of testArrows)el.remove();});
+    const noArrows=await exportPng('railway');assert.notDeepEqual(noArrows.bytes,rail.bytes);assert.equal(noArrows.info.w,rail.info.w);assert.equal(noArrows.info.h,rail.info.h);
+    await page.evaluate(()=>{for(const {el,parent,next} of testArrows)parent.insertBefore(el,next);delete window.testArrows;});
+    assert.ok((await exportPng('railway')).bytes.equals(rail.bytes));
     await page.locator('#plus').click();const zoomed=await exportPng('railway');assert.ok(zoomed.bytes.equals(rail.bytes),'same full map bytes at another zoom '+JSON.stringify([rail.info,zoomed.info]));
-    await page.locator('#theme').selectOption('dark');const darkPng=await exportPng('railway');assert.deepEqual(darkPng.info.background,[14,26,33,255]);assert.notDeepEqual(darkPng.bytes,rail.bytes);
-    await page.locator('#railway-wrap').click();const unwrapped=await exportPng('railway');assert.ok(unwrapped.info.w>rail.info.w&&unwrapped.info.h<rail.info.h);
+    await page.locator('#theme').selectOption('dark');assert.ok(await checkArrowColour());const darkPng=await exportPng('railway');assert.deepEqual(darkPng.info.background,[14,26,33,255]);assert.notDeepEqual(darkPng.bytes,rail.bytes);
+    await page.locator('#railway-wrap').click();assert.deepEqual(await arrows(),marked);const unwrapped=await exportPng('railway');assert.ok(unwrapped.info.w>rail.info.w&&unwrapped.info.h<rail.info.h);
     if(process.env.PNG_SAMPLE_DIR){fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'diagram.png'),native.bytes);fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'snake-after.png'),rail.bytes);}
     checked('Full native and Snake PNG bytes decode, preserve theme and geometry independently of zoom; Source is disabled');
     // A native child export must show that child, not the root canvas or
@@ -593,7 +608,8 @@ async function run(){
     assert.deepEqual(Object.keys(shapes).sort(),['call','station','step','switch','terminal']);
     assert.equal(new Set(Object.values(shapes).map(a=>a.join('|'))).size,5);
     assert.equal(await page.locator('#railway-world .node circle').count(),0);
-    assert.equal(await page.locator('#railway-legend svg').count(),5);
+    assert.equal(await page.locator('#railway-legend svg:has(.railway-icon)').count(),5);
+    assert.equal(await page.locator('#railway-legend svg:has(.track-arrow)').count(),1);
     await page.evaluate(()=>window.rasterPaths=[]);const iconPng=await exportPng('railway');
     const drawn=await page.evaluate(()=>window.rasterPaths);
     for(const d of Object.values(shapes).flat())assert.ok(drawn.includes(d),'same SVG icon Path2D in PNG');

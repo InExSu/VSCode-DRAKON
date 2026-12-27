@@ -132,3 +132,28 @@ test('manual capacity is preserved by optimizer; vertical gutter lanes keep 18px
   for(const a of vertical)for(const b of vertical)if(a.i<b.i&&(a.x<l.left)===(b.x<l.left)&&a.lo<b.hi&&b.lo<a.hi)assert.ok(Math.abs(a.x-b.x)>=LANE_GAP);
  }
 });
+
+test('direction cues use declared ranks, not Snake geometry or optimization row ordering',()=>{
+ const {needsArrow,arrowPath,polyline,optimize}=require('../media/railway-layout');
+ const g={nodes:['s','a','b','c','d','x','y'].map(id=>({id,label:id})),entry:['s'],edges:[['s','a'],['s','b'],['a','c'],['c','d'],['d','a'],['a','b'],['b','a'],['c','c'],['x','y']].map(([from,to])=>({from,to,label:''}))};
+ const original=JSON.stringify(g),expected=[false,false,false,false,true,true,true,true,false];
+ for(const wrapped of [false,true])for(const cols of [1,2,3]){
+  for(const l of [layout(g,970,wrapped,null,cols),optimize(g,970,wrapped,cols).geometry]){
+   assert.deepEqual(g.edges.map(e=>needsArrow(e,l)),expected);
+   for(const [i,e] of g.edges.entries()){
+    if(!expected[i])continue;
+    const r=route(l.positions.get(e.from),l.positions.get(e.to),i,l,wrapped),p=polyline(r.d),a=polyline(arrowPath(r.d));
+    assert.equal(a.length,3);const end=p.at(-1),prev=p.at(-2),tip=a[1],mid=[(a[0][0]+a[2][0])/2,(a[0][1]+a[2][1])/2];
+    assert.ok(Math.abs(Math.hypot(end[0]-tip[0],end[1]-tip[1])-5)<.002);
+    assert.ok((end[0]-prev[0])*(tip[0]-mid[0])+(end[1]-prev[1])*(tip[1]-mid[1])>0);
+   }
+  }
+ }
+ assert.equal(JSON.stringify(g),original);
+ assert.ok(g.edges.every(e=>!needsArrow(e,layout({...g,entry:[]},970,true))));
+});
+test('complete forward route, even on reversed rows, needs no chevrons',()=>{
+ const {needsArrow}=require('../media/railway-layout'),g=graph('long-route'),l=layout(g,970,true,null,3);
+ assert.ok([...l.positions.values()].some(p=>p.dir===-1));
+ assert.ok(g.edges.every(e=>!needsArrow(e,l)));
+});
