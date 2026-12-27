@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.7.0-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Русский](README.md) · **English**
 
-**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.7.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.7.0/vscode-drakon-0.7.0.vsix)**
+**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.8.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.8.0/vscode-drakon-0.8.0.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
@@ -18,7 +18,7 @@ DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sendin
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="DRAKON diagram preview in VS Code" width="900">
 
-## Features in version 0.7.0
+## Features in version 0.8.0
 
 Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) or use the version-specific VSIX above.
 
@@ -30,7 +30,7 @@ Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/ite
 - Semantic colors distinguish decisions, loops, calls and waits; light, dark and automatic themes follow the selected VS Code theme. Connecting lines are light on dark backgrounds and dark on light backgrounds, including high-contrast themes.
 - Description and hints (`description`, `hint`) are displayed as plain text. A reachable, named nonterminating branch with a pause in every cycle is displayed with a warning rather than a preview error.
 
-## Railway — 0.7.0
+## Railway — 0.8.0
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/red-dragon-railway-buran-right.png" alt="Dragon with a gamepad on a railway, Buran in the sky" width="650">
 
@@ -85,7 +85,7 @@ In **Diagram** or **Railway**, click **Сохранить PNG** (Save PNG) and c
 
 In Snake mode, adjacent stations in the same column use a short direct vertical track unless parallel edges connect them. Overlapping vertical runs in an outer gutter are 18 world pixels apart (15 pixels of clearance for nominal 3px strokes); a shared source port remains shared. Graph topology is unchanged. Five symbols (🔔 station, 🏹 switch/condition, ⚡ action, 🧩 call, 🏁 terminal) use embedded SVG outlines, identical in the viewer and PNG without relying on emoji fonts. A control-mode station with a call keeps its station symbol and gets a secondary CALL label.
 
-## Colored Petri net (new in main)
+## Colored Petri net
 
 Parallel processes and resources have a **separate optional `*.petri.json` model**. Open it via **Reopen Editor With… → DRAKON Preview — Сеть Петри**. Ordinary JSON editing remains the default; the DRAKON and Railway modes are unchanged. This is an independent explicitly declared format, not an automatically derived second source of truth for an existing diagram. Translating DrakonHub concurrent/composition manifests requires a proven correspondence of configurations and atomic transitions and is not yet supported. No general isomorphism between arbitrary DRAKON and colored Petri nets is asserted.
 
@@ -176,11 +176,15 @@ npm run test:package
 npm run test:desktop
 ```
 
-The verified `dist/vscode-drakon-0.7.0.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
+The verified `dist/vscode-drakon-0.8.0.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml) runs Node tests, Chromium tests, actual desktop VS Code checks and packaging on a clean checkout. A successful run stores the VSIX and its SHA-256 as a temporary artifact (7 days) which can be downloaded from that run. The badge reports the real workflow result; status may be unavailable until the first run on main. CI does not publish to Marketplace or create a GitHub Release.
 
 DrakonWidget is vendored locally under its original Unlicense; see [NOTICE](media/vendor/NOTICE.md). The extension code uses MIT (see LICENSE). README badges are GitHub/badge links; the diagram viewer makes no network requests.
+
+### Verification of version 0.8.0
+
+[PR #18 CI](https://github.com/InExSu/VSCode-DRAKON/actions/runs/52125130941) confirms 156 Node tests, 46 Chromium scenarios, 6 package checks and actual VS Code stable/1.85.0 on Linux. Covers typed tokens, atomic transitions, automatic play with decorative rendering suspended, reset on source revision, and unchanged source. The order example has 25 reachable markings; this does not verify arbitrary nets. Windows/macOS desktop are not separately verified.
 
 ### Verification of version 0.7.0
 

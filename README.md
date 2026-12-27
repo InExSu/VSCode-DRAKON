@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.7.0-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Русский** · [English](README.en.md)
 
-**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Скачать DRAKON Preview 0.7.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.7.0/vscode-drakon-0.7.0.vsix)**
+**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Скачать DRAKON Preview 0.8.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.8.0/vscode-drakon-0.8.0.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Дракон и русалка над океаном" width="420">
@@ -18,7 +18,7 @@
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="Просмотр ДРАКОН-схемы в VS Code" width="900">
 
-## Что работает в версии 0.7.0
+## Что работает в версии 0.8.0
 
 Установите расширение из [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) или скачайте VSIX по ссылке сверху.
 
@@ -30,7 +30,7 @@
 - Семантические цвета различают условия, циклы, вызовы и ожидание; светлая, тёмная и автоматическая темы (по теме VS Code). Соединительные линии светлые на тёмном фоне и тёмные на светлом, включая высококонтрастные темы.
 - Описание и подсказки (`description`, `hint`) доступны как обычный текст. Для достижимой именованной бессрочной ветки, где каждый цикл проходит через паузу, отображается предупреждение, а не ошибка просмотра.
 
-## Железная дорога — 0.7.0
+## Железная дорога — 0.8.0
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/red-dragon-railway-buran-right.png" alt="Дракон с геймпадом на железной дороге, Буран в небе" width="650">
 
@@ -85,7 +85,7 @@
 
 В «Змейке» соседние станции одного столбца связывает короткий прямой вертикальный путь, если нет параллельных рёбер между ними. Вертикальные пути во внешнем желобе, чьи отрезки перекрываются по высоте, разнесены на 18 пикселей между осями (15 пикселей просвета при толщине 3); общий исходный порт остаётся общим. Топология графа неизменна. Пять пиктограмм (🔔 станция, 🏹 стрелка-условие, ⚡ действие, 🧩 вызов, 🏁 конечная) рисуются встроенными SVG-контурами, одинаково на экране и в PNG без зависимости от emoji-шрифта. Управляющая станция с вызовом сохраняет значок станции и получает дополнительную метку CALL.
 
-## Цветная сеть Петри (новое в main)
+## Цветная сеть Петри
 
 Для параллельных процессов и ресурсов есть **отдельная опциональная модель `*.petri.json`**. Откройте файл через **Reopen Editor With… → DRAKON Preview — Сеть Петри**. Обычный редактор JSON остаётся по умолчанию; режимы ДРАКОН и железной дороги не меняются. Это самостоятельный строго объявленный формат, а не автоматически полученная вторая истина для существующей схемы. Преобразование манифестов concurrent/composition DrakonHub требует доказуемого соответствия конфигураций и атомарных переходов; пока не поддерживается. Изоморфизм произвольного ДРАКОНа и цветной сети Петри не предполагается.
 
@@ -177,11 +177,15 @@ npm run test:package
 npm run test:desktop
 ```
 
-Готовый архив `dist/vscode-drakon-0.7.0.vsix` и контрольная сумма `.sha256` создаются локально. Паковщик, Playwright, официальный @vscode/test-electron и ZIP-проверка зафиксированы в `package-lock.json`. Для сборки ничего не публикуется и не требуется Marketplace-токен; для установки зависимостей, тестового Chromium и настольного VS Code нужен интернет. В Linux без графического сеанса запустите `xvfb-run -a npm run test:desktop`; тест создаёт отдельный одноразовый профиль и не использует пользовательские настройки/расширения. `npm run package` использует уже установленные зависимости, проверяет состав пакета, байты runtime, manifest, лицензии и SHA-256 виджета. Повторная отдельная проверка: `npm run verify:vsix`. Воспроизводимы зависимости и содержимое пакета; двоичное совпадение ZIP (время, упаковка) не обещается.
+Готовый архив `dist/vscode-drakon-0.8.0.vsix` и контрольная сумма `.sha256` создаются локально. Паковщик, Playwright, официальный @vscode/test-electron и ZIP-проверка зафиксированы в `package-lock.json`. Для сборки ничего не публикуется и не требуется Marketplace-токен; для установки зависимостей, тестового Chromium и настольного VS Code нужен интернет. В Linux без графического сеанса запустите `xvfb-run -a npm run test:desktop`; тест создаёт отдельный одноразовый профиль и не использует пользовательские настройки/расширения. `npm run package` использует уже установленные зависимости, проверяет состав пакета, байты runtime, manifest, лицензии и SHA-256 виджета. Повторная отдельная проверка: `npm run verify:vsix`. Воспроизводимы зависимости и содержимое пакета; двоичное совпадение ZIP (время, упаковка) не обещается.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml) запускает Node-тесты, Chromium, проверку реального настольного VS Code и сборку на чистом checkout. Успешная проверка сохраняет VSIX и его SHA-256 как временный artifact (7 дней), который можно скачать со страницы запуска. Badge показывает фактический результат, а до первого запуска на main статус может отсутствовать. CI ничего не публикует в Marketplace и не создаёт GitHub Release.
 
 DrakonWidget включён локально с исходной лицензией Unlicense; см. [NOTICE](media/vendor/NOTICE.md). Код расширения MIT (см. LICENSE). Иконки README являются ссылками на GitHub/бейджи; просмотр схем не делает сетевых запросов.
+
+### Проверка версии 0.8.0
+
+[CI PR №18](https://github.com/InExSu/VSCode-DRAKON/actions/runs/52125130941) подтверждает 156 Node-тестов, 46 Chromium-сценариев, 6 проверок упаковки и реальный VS Code stable/1.85.0 на Linux. Проверены типизированные фишки, атомарность переходов, автоматический пуск при остановленной декоративной отрисовке, сброс при изменении исходника и неизменность файла. Для примера заказа исследованы 25 достижимых маркировок; это не проверка произвольной сети. Windows/macOS desktop отдельно не проверены.
 
 ### Проверка версии 0.7.0
 
