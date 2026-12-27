@@ -32,6 +32,8 @@ Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/ite
 
 ## Railway — 0.4.0
 
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/red-dragon-railway-buran-right.png" alt="Dragon with a gamepad on a railway, Buran in the sky" width="650">
+
 Three modes in one tab: **Схема** (Diagram) · **Железная дорога** (Railway) · **Исходник** (Source). Native DrakonWidget layout remains unchanged. The railway integrates [DRAKON Railway 0.1.3](https://github.com/InExSu/VS-Code_DRAKON-2-RailWay/tree/ef06be20fe53dec3b6ad97be4fce3e78bb15cec8): stations and actual transitions, single tracks without arrowheads, exact guard/direction/actions in details, Snake / Straighten and Optimize / Original view. Optimization scores SVG path crossings and only accepts reductions without increased obstructions (up to 100 nodes, 120 edges, 24 candidates; not a global optimum). Actual `fulfillment` fixture: 2 → 0.
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/unified-railway.png" alt="Railway view in the same DRAKON Preview editor" width="900">
@@ -41,6 +43,12 @@ Three modes in one tab: **Схема** (Diagram) · **Железная доро�
 Open native or canonical `.dsl` via **Reopen Editor With… → DRAKON Preview** (optional for DSL, leaving the ordinary text editor intact). DSL supports Railway and exact Source. Diagram explains native geometry is unavailable; it does not substitute a different file. Hierarchy v1 reads only same-folder files of the corresponding format and model contracts, without symlinks. Insertions navigate to the same child; repeated native labels offer explicit real insertion IDs rather than guessing the instance. Parent returns one level; switching views preserves the selected machine and path. Source is never modified. No code or DSL is executed. Concurrent composition is not supported as a hierarchy bundle. The native validator is unchanged; independently supported Railway structural projection may be available even when native canvas validation rejects a file.
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/unified-source.png" alt="Exact read-only source of the selected machine" width="900">
+
+## Save PNG
+
+In **Diagram** or **Railway**, click **Сохранить PNG** (Save PNG) and choose a file in the VS Code Save dialog. The entire selected machine is exported, not just the visible viewport: pan and zoom do not affect the PNG. Railway preserves Snake / Straighten, optimization and the current theme. Very large diagrams are scaled down to at most 8192 pixels per side and 24 million pixels total, without cropping. Source files are not changed and no network requests are made; export is unavailable in Source and for invalid diagrams.
+
+In Snake mode, adjacent stations in the same column use a short direct vertical track unless parallel edges connect them. Overlapping vertical runs in an outer gutter are 18 world pixels apart (15 pixels of clearance for nominal 3px strokes); a shared source port remains shared. Graph topology is unchanged. Five symbols (🔔 station, 🏹 switch/condition, ⚡ action, 🧩 call, 🏁 terminal) use embedded SVG outlines, identical in the viewer and PNG without relying on emoji fonts. A control-mode station with a call keeps its station symbol and gets a secondary CALL label.
 
 ## Hierarchy preview
 

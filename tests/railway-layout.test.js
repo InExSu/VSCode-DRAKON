@@ -77,3 +77,27 @@ test('parallel guards are not a crossing reduction disguised as coincident rails
  const big={nodes:Array.from({length:101},(_,i)=>({id:String(i)})),entry:['0'],edges:[]};
  assert.equal(optimize(big,970,false).reason,'limit');
 });
+
+test('neutral branching topology removes six same-column detours; parallel vertical gutter lanes are distinct',()=>{
+ const {measure,polyline,LANE_GAP}=require('../media/railway-layout');
+ const g=parse(fs.readFileSync(path.join(__dirname,'fixtures','snake-branches.drakon'),'utf8'),'.drakon'),original=JSON.stringify(g);
+ for(const [width,oldCross,oldLength] of [[600,13,7355],[970,17,9056],[1200,32,11738]]){
+  const l=layout(g,width,true),m=measure(g,l,true),vertical=[];
+  let direct=0;
+  for(const [i,e] of g.edges.entries()){
+   const a=l.positions.get(e.from),b=l.positions.get(e.to),r=route(a,b,i,l,true),p=polyline(r.d);
+   if(a.rank===b.rank&&Math.abs(a.row-b.row)===1){direct++;assert.equal(p.length,2);assert.equal(p[0][0],p[1][0]);assert.equal(Math.abs(p[1][1]-p[0][1]),130-H);}
+   if(l.wrapOffsets.has(i))for(let k=1;k<p.length;k++)if(p[k][0]===p[k-1][0]&&(p[k][0]<l.left||p[k][0]>l.right))vertical.push({i,x:p[k][0],lo:Math.min(p[k][1],p[k-1][1]),hi:Math.max(p[k][1],p[k-1][1])});
+  }
+  assert.equal(direct,6);assert.ok(m.crossings<oldCross&&m.length<oldLength&&m.stations===0);
+  let compared=0;
+  for(const a of vertical)for(const b of vertical)if(a.i<b.i&&(a.x<l.left)===(b.x<l.left)&&a.lo<b.hi&&b.lo<a.hi){assert.ok(Math.abs(a.x-b.x)>=LANE_GAP);compared++;}
+  assert.ok(compared>0,'actual overlapping vertical gutter intervals');assert.equal(LANE_GAP,18);
+  assert.equal(JSON.stringify(g),original);
+ }
+});
+test('opposite or parallel links do not collapse into one direct vertical track',()=>{
+ const g={nodes:['s','a','b'].map(id=>({id,label:id})),entry:['s'],edges:[{from:'s',to:'a',label:''},{from:'s',to:'b',label:''},{from:'a',to:'b',label:''},{from:'b',to:'a',label:''}]};
+ const l=layout(g,970,true),r=g.edges.slice(2).map((e,i)=>route(l.positions.get(e.from),l.positions.get(e.to),i+2,l,true).d);
+ assert.notEqual(r[0],r[1]);assert.ok(r.every(d=>d.includes('H')));
+});

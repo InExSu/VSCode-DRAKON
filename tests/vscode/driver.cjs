@@ -67,6 +67,15 @@ async function execute(op,value){
     case 'railZoom':return {label:await frame.locator('#reset').textContent(),transform:await frame.locator('#railway-world').getAttribute('transform')};
     case 'fit':await frame.locator('#fit-view').click();return true;
     case 'zoomPlus':await frame.locator('#plus').click();return true;
+    case 'savePng':{
+      await frame.locator('#save-png').click();
+      const input=page.locator('.quick-input-widget input:visible').first();
+      await input.waitFor({state:'visible',timeout:15000});
+      if(value===null)await input.press('Escape');
+      else{await input.fill(value);await input.press('Enter');}
+      return true;
+    }
+    case 'pngStatus':return frame.locator('#status').textContent();
     case 'railBands':return Number(await frame.locator('#railway-svg').getAttribute('data-bands'));
     case 'location':return frame.locator('#location').textContent();
     case 'message':return frame.locator('#message').textContent();

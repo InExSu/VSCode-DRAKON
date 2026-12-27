@@ -15,7 +15,7 @@ function signal() {
 function harness(kind="drakon") {
   const events={message:signal(),document:signal(),create:signal(),change:signal(),delete:signal(),dispose:signal()};
   const messages=[];const file=uri('/test/scheme.'+kind);let disk=source, buffer=source, failRead=false, delayRead=0;
-  let providers=[],providerEntry,watcherDisposed=false,writes=0;
+  let providers=[],providerEntry,watcherDisposed=false,writes=0,dialogCalls=0,dialogResult;
   const workspace={
     onDidChangeTextDocument:events.document,
     fs:{
@@ -28,7 +28,7 @@ function harness(kind="drakon") {
   };
   const fake={workspace,Uri:{joinPath:(u,...xs)=>uri(u.toString()+'/'+xs.join('/'))},
     RelativePattern:class{constructor(base,pattern){this.base=base;this.pattern=pattern;}},
-    window:{registerCustomEditorProvider:(name,provider,options)=>{providers.push({name,provider,options});return {dispose(){}};}}};
+    window:{showSaveDialog:async options=>{dialogCalls++;return dialogResult;},registerCustomEditorProvider:(name,provider,options)=>{providers.push({name,provider,options});return {dispose(){}};}}};
   const original=Module._load;
   let extension;
   try {Module._load=function(id,...args){if(id==='vscode')return fake;return original.call(this,id,...args);};extension=require('../src/extension');}
@@ -42,7 +42,7 @@ function harness(kind="drakon") {
   providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonDslPreview':'inexsu.drakonPreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
-    get writes(){return writes;},get watcherDisposed(){return watcherDisposed;},
+    get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
     disk(value){disk=value;},buffer(value){buffer=value;},
     readFail(value){failRead=value;},delay(value){delayRead=value;}};
 }
@@ -104,4 +104,18 @@ test('strict native failure cannot render a native canvas; independent inert rai
  const h=harness(),data=JSON.stringify({...JSON.parse(source),unknownMetadata:'not supported by native viewer'});
  h.buffer(data);h.events.message.fire({type:'ready'});await sleep(150);
  const m=h.messages.at(-1);assert.match(m.error,/Неизвестное поле/);assert.equal(m.diagram,undefined);assert.ok(m.graph.nodes.length>0);assert.equal(m.sourceText,data);assert.equal(h.writes,0);h.events.dispose.fire();
+});
+
+test('PNG bridge rejects forged paths and malformed input, and opens a Save dialog only for an image',async()=>{
+  const h=harness(),data='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh/oAAAAASUVORK5CYII=';
+  h.events.message.fire({type:'savePng',view:'diagram',data});await sleep(20);assert.equal(h.dialogCalls,0);
+  h.events.message.fire({type:'ready'});await sleep(150);
+  const send=async message=>{h.events.message.fire({type:'savePng',...message});await sleep(40);return h.messages.at(-1);};
+  assert.equal((await send({view:'diagram',data,path:'/test/scheme.drakon'})).ok,false);
+  assert.equal((await send({view:'railway',data:'not png'})).ok,false);
+  assert.equal(h.dialogCalls,0);
+  assert.equal((await send({view:'diagram',data})).cancelled,true);assert.equal(h.dialogCalls,1);
+  h.choosePng({scheme:'file',fsPath:'/test/scheme.drakon'});
+  assert.equal((await send({view:'diagram',data})).ok,false);assert.equal(h.dialogCalls,2);assert.equal(h.writes,0);
+  h.events.dispose.fire();
 });
