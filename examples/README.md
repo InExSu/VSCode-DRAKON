@@ -8,7 +8,7 @@ Download this directory, then open a file in VS Code via **Reopen Editor With…
 
 | Файл / File | Что наблюдать / What to observe |
 | --- | --- |
-| [minimal.drakon](minimal.drakon) | Простая схема, железная дорога, PNG; без формального контракта Петри недоступна. / Simple diagram, Railway, PNG; without a formal contract Petri reports unsupported. |
+| [minimal.drakon](minimal.drakon) | Кнопки «ДРАКОН», «Железная дорога», «Сохранить PNG»; без формального контракта Петри недоступна. / DRAKON, Railway, Save PNG controls; without a formal contract Petri reports unsupported. |
 | [hierarchy/order.drakon](hierarchy/order.drakon) | Раскройте вставку дочерней машины, вернитесь к родителю; вызовы пока не конвертируются в Петри. / Expand a child insertion, go back to parent; calls are not yet converted to Petri. |
 | [finite/finite-order.drakon](finite/finite-order.drakon) | «Анализ логики»: контрпример NEW → RESERVE → DONE; затем «Сеть Петри», выберите available=true/false и выполните шаги. / Logic analysis shows an invariant counterexample; Petri projects each declared input and its actual transitions. |
 | [finite/finite-order.dsl](finite/finite-order.dsl) | Тот же алгоритм в DSL; нативная схема сгенерирована из него, модель одна. Исправьте в копии sidecar значение reserved на true. / Same DSL, native example generated from it, one shared model. In a copy of the model, set reserved=true to remove the failure. |

@@ -85,7 +85,7 @@ async function execute(op,value){
     case 'sourceVisible':return frame.locator('#source-text').isVisible();
     case 'source':return frame.locator('#source-text').textContent();
     case 'json':await frame.getByRole('button',{name:'Исходник',exact:true}).click();return true;
-    case 'diagram':await frame.getByRole('button',{name:'Схема',exact:true}).click();return true;
+    case 'diagram':await frame.getByRole('button',{name:'ДРАКОН',exact:true}).click();return true;
     case 'railway':await frame.getByRole('button',{name:'Железная дорога',exact:true}).click();return true;
     case 'railPress':await frame.getByRole('button',{name:value,exact:true}).press('Enter');return true;
     case 'railTitle':return frame.locator('#railway-title').textContent();
