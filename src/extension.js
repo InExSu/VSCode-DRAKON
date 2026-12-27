@@ -8,6 +8,7 @@ const {resolveHierarchy,readStandaloneModel} = require('./hierarchy');
 const {decodePng,savePngFile}=require('./png');
 const {analyzeLogic}=require('./logic-analysis');
 const {checkModel}=require('./model-check');
+const {projectPetri}=require('./petri-projection');
 const {createPetriProvider}=require('./petri-preview');
 
 function activate(context) {
@@ -103,6 +104,12 @@ class DrakonPreviewProvider {
       const root=message.machine===null;
       if(!root&&(typeof message.machine!=='string'||!hierarchy?.machines||!Object.hasOwn(hierarchy.machines,message.machine)))return;
       const entry=hierarchy?.machines?.[root?hierarchy?.root:message.machine];
+      if(message.type==='projectPetri'){
+        const selected=root?sourceText:entry?.sourceText,contract=entry?.modelContract??(root?standaloneModel:undefined);
+        const projection=projectPetri(selected,{dsl,contract,domains:entry?.modelDomains});
+        if(!disposed&&message.revision===revision)void Promise.resolve(webview.postMessage({type:'petriProjection',revision:message.revision,requestId:message.requestId,machine:message.machine,projection})).catch(()=>{});
+        return;
+      }
       let report;
       try{const selected=root?sourceText:entry?.sourceText,contract=entry?.modelContract??(root?standaloneModel:undefined);
         report=analyzeLogic(selected,{dsl,contract:entry?.logicContract??contract});
@@ -115,7 +122,7 @@ class DrakonPreviewProvider {
     subscriptions.push(webview.onDidReceiveMessage(message=>{
       if (message?.type === 'ready') { ready = true; refresh(); }
       else if(message?.type==='savePng')void exportPng(message);
-      else if(message?.type==='analyzeLogic')analyzeSelected(message);
+      else if(message?.type==='analyzeLogic'||message?.type==='projectPetri')analyzeSelected(message);
       // No source writes, execution, URLs, clipboard or arbitrary commands.
     }));
     subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{

@@ -1,28 +1,28 @@
-*{box-sizing:border-box}
-body{--bg:#eaf1ef;--panel:#f5f9f9;--ink:#193638;--muted:#526970;--line:#6d8b90;--accent:#157e75;--warn:#a14920;--grid:#ccdbd7;--selected:#8845b0;background:var(--bg);color:var(--ink);font:13px var(--vscode-font-family,system-ui,sans-serif);margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column}
-body.vscode-dark:not([data-theme="light"]),body[data-theme="dark"],body.vscode-high-contrast:not([data-theme="light"]){--bg:#101c24;--panel:#192d36;--ink:#eef9fa;--muted:#aec8ca;--line:#7fa1a6;--accent:#73dfca;--warn:#ffac84;--grid:#1b3741;--selected:#dfb0ff}
-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
-header strong{font-size:16px}header small{display:block;color:var(--muted);margin-top:3px}
-.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 9px}
-button{cursor:pointer}button:disabled,select:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:2px solid var(--accent)}
+.petri-shell,.petri-shell *{box-sizing:border-box}
+.petri-shell{--bg:#eaf1ef;--panel:#f5f9f9;--ink:#193638;--muted:#526970;--line:#6d8b90;--accent:#157e75;--warn:#a14920;--grid:#ccdbd7;--selected:#8845b0;background:var(--bg);color:var(--ink);font:13px var(--vscode-font-family,system-ui,sans-serif);margin:0;height:100%;overflow:hidden;display:flex;flex-direction:column}
+body.vscode-dark.petri-shell:not([data-theme="light"]),body.vscode-dark .petri-shell:not([data-theme="light"]),.petri-shell[data-theme="dark"],body.vscode-high-contrast.petri-shell:not([data-theme="light"]),body.vscode-high-contrast .petri-shell:not([data-theme="light"]){--bg:#101c24;--panel:#192d36;--ink:#eef9fa;--muted:#aec8ca;--line:#7fa1a6;--accent:#73dfca;--warn:#ffac84;--grid:#1b3741;--selected:#dfb0ff}
+.petri-shell header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.petri-shell header strong{font-size:16px}.petri-shell header small{display:block;color:var(--muted);margin-top:3px}
+.petri-shell .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.petri-shell button,.petri-shell select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 9px}
+.petri-shell button{cursor:pointer}.petri-shell button:disabled,.petri-shell select:disabled{opacity:.5;cursor:default}.petri-shell button:focus-visible,.petri-shell select:focus-visible{outline:2px solid var(--accent)}
 #petri-status{padding:9px 16px;font-weight:600;color:var(--accent);border-bottom:1px solid var(--line)}
 #petri-error{padding:10px 16px;color:var(--warn)}
 #petri-main{display:flex;flex:1;min-height:0}
 #petri-main[hidden],#petri-error[hidden]{display:none}
-.map{flex:1;min-width:0;overflow:auto;background-image:radial-gradient(var(--grid) 1px,transparent 1px);background-size:20px 20px;display:flex;align-items:center}
+.petri-shell .map{flex:1;min-width:0;overflow:auto;background-image:radial-gradient(var(--grid) 1px,transparent 1px);background-size:20px 20px;display:flex;align-items:center}
 #petri-map{width:100%;min-width:700px;min-height:400px;max-height:100%;display:block;overflow:visible}
-aside{flex:0 0 300px;max-width:40%;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:12px}
-h2,h3{margin:8px 0;font-size:14px}h3{margin-top:16px}
-aside select{width:100%;margin:6px 0}aside p{line-height:1.4}
-.muted{color:var(--muted);font-size:12px}
+.petri-shell aside{flex:0 0 300px;max-width:40%;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:12px}
+.petri-shell h2,.petri-shell h3{margin:8px 0;font-size:14px}.petri-shell h3{margin-top:16px}
+.petri-shell aside select{width:100%;margin:6px 0}.petri-shell aside p{line-height:1.4}
+.petri-shell .muted{color:var(--muted);font-size:12px}
 .petri-option{display:flex;gap:6px;padding:4px 0;border-bottom:1px solid var(--grid);font-size:12px}
 .petri-option .reason{color:var(--muted);display:block}
 .petri-option.enabled .signal{color:var(--accent)}.petri-option.disabled .signal{color:var(--warn)}
 .petri-mark{margin:5px 0;line-height:1.6}.petri-mark strong{display:block}
 .token-value{display:inline-flex;gap:4px;align-items:center;margin-right:8px;font-size:12px;color:var(--ink)}.token-swatch{width:12px;height:12px;border:1px solid var(--ink);border-radius:50%;display:inline-block}
 #petri-history{padding-left:22px;font-size:12px}#petri-source{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
-footer{flex-shrink:0;font-size:12px;color:var(--muted);padding:8px 16px;border-top:1px solid var(--line)}
+.petri-shell footer{flex-shrink:0;font-size:12px;color:var(--muted);padding:8px 16px;border-top:1px solid var(--line)}
 #petri-map .place{fill:var(--panel);stroke:var(--line);stroke-width:2}
 #petri-map .transition{fill:var(--panel);stroke:var(--line);stroke-width:2}
 #petri-map .transition.enabled{stroke:var(--accent);stroke-width:4}
@@ -35,4 +35,9 @@ footer{flex-shrink:0;font-size:12px;color:var(--muted);padding:8px 16px;border-t
 #petri-map .arc-label{font-size:11px;paint-order:stroke;stroke:var(--bg);stroke-width:5;stroke-linejoin:round}
 #petri-map .node-label{paint-order:stroke;stroke:var(--bg);stroke-width:4;stroke-linejoin:round}
 #petri-map .token-label{font-size:10px;font-weight:700;fill:#102b30}
-@media(max-width:770px){#petri-main{flex-direction:column}.map{min-height:320px}aside{max-width:100%;flex:1;min-height:200px;border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:770px){#petri-main{flex-direction:column}.petri-shell .map{min-height:320px}.petri-shell aside{max-width:100%;flex:1;min-height:200px;border-left:0;border-top:1px solid var(--line)}}
+
+body.petri-shell{height:100vh}
+#petri-conversion-panel{position:absolute;inset:0;height:100%}
+.petri-shell[hidden],#petri-input-label[hidden],#petri-projection-details[hidden]{display:none}
+#petri-projection-refs{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}

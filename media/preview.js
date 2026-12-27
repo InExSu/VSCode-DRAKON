@@ -162,19 +162,47 @@
   }
   const railZoomLabel=scale=>scale<.01?'<1%':Math.round(scale*100)+'%';
   const railway=createRailwayView({onNavigate:id=>setFocus([...focus,id]),onBack:()=>setFocus(focus.slice(0,-1)),onZoomChanged:scale=>{if(viewMode==='railway')byId('reset').textContent=railZoomLabel(scale);}});
+  const petriPanel=byId('petri-conversion-panel'),petriView=createPetriView(petriPanel),petriInput=byId('petri-input');
+  let petriKey,petriRequest=0,petriMachine=null,petriSerial=0,petriVariants=[];
+  function clearPetri(){
+    petriView.hide();petriKey=undefined;petriVariants=[];
+    byId('petri-input-label').hidden=true;byId('petri-projection-details').hidden=true;
+  }
+  function refreshPetri(loc){
+    if(viewMode!=='petri'){if(petriKey!==undefined)clearPetri();return;}
+    if(renderedRevision<0)return;
+    const key=JSON.stringify([renderedRevision,loc.key]);if(petriKey===key)return;
+    clearPetri();petriKey=key;petriMachine=loc.path.length?loc.trail.at(-1):null;
+    byId('petri-error').hidden=true;byId('petri-title').textContent='Сеть Петри · преобразование';
+    byId('petri-status').textContent='Проверяю формальный контракт...';byId('petri-status').dataset.state='loading';
+    api.postMessage({type:'projectPetri',requestId:++petriRequest,revision:renderedRevision,machine:petriMachine});
+  }
+  function choosePetri(){
+    const v=petriVariants[Number(petriInput.value)];if(!v)return;
+    petriView.load({revision:++petriSerial,source:v.generated});
+    byId('petri-projection-details').hidden=false;
+    byId('petri-projection-refs').textContent='Одна фишка = одна полная конфигурация; не ресурс.\n'+v.configs.map(c=>c.id+' · '+c.mode+' · вход '+JSON.stringify(c.input)+' · данные '+JSON.stringify(c.data)).join('\n')+'\n\nПереходы: фактические ID исходника\n'+v.steps.map(s=>s.id+' · C'+s.from+' → C'+s.to+' · case #'+s.caseId+' · #'+s.sourceId+' · '+s.ports.map(p=>'#'+p.sourceId+(p.port?'.'+p.port:'')).join(' | ')).join('\n');
+  }
+  petriInput.onchange=choosePetri;
+  function showPetriProjection(p){
+    if(p.status!=='ready'||!p.variants?.length){petriView.load({revision:++petriSerial,error:p.reason||'Нет полной формальной модели. Ресурсы и синхронизация не выводятся из рисунка.'});return;}
+    petriVariants=p.variants;
+    petriInput.replaceChildren(...petriVariants.map((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=JSON.stringify(v.input);return o;}));
+    byId('petri-input-label').hidden=false;petriInput.value='0';choosePetri();
+  }
   let lastWitnessLocation;
   const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; updateExportButton(); };
   function updateView() {
-    const json=viewMode==='json',rail=viewMode==='railway',diagramView=viewMode==='diagram';
+    const json=viewMode==='json',rail=viewMode==='railway',petri=viewMode==='petri',diagramView=viewMode==='diagram';
     const loc=location();
     if(lastWitnessLocation!==loc.key){railway.setWitness(null);lastWitnessLocation=loc.key;}
     byId('footer-help').textContent=rail?'Колесо — масштаб · перетаскивание — панорама · рельсы показывают связи, не симуляцию':json?'Исходный текст — только просмотр':'Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама';
     area.classList.toggle('not-visible',!diagramView);
     area.setAttribute('aria-hidden',String(!diagramView));
-    sourceView.hidden=!json;
+    sourceView.hidden=!json;petriPanel.hidden=!petri;
     byId('railway-panel').hidden=!rail;
     byId('location').textContent=loc.trail.join(' / ');
-    byId('focus-parent').hidden=!loc.hasParent||rail;byId('home').hidden=rail;
+    byId('focus-parent').hidden=!loc.hasParent||rail;byId('home').hidden=rail||petri;
     const text=typeof loc.text==='string'?loc.text:'Исходный текст недоступен.';
     if(sourceView.textContent!==text)sourceView.textContent=text;
     hierarchyArea.hidden=!diagramView||!hierarchy||renderedError||dsl;
@@ -184,10 +212,10 @@
     notes.hidden=!diagramView||!notesBody.childElementCount;
     byId('diagram-view').setAttribute('aria-pressed',String(diagramView));
     byId('railway-view').setAttribute('aria-pressed',String(rail));
-    byId('json-view').setAttribute('aria-pressed',String(json));
+    byId('json-view').setAttribute('aria-pressed',String(json));byId('petri-view').setAttribute('aria-pressed',String(petri));
     if(rail){railway.show(loc.graph,loc,loc.error||(!loc.graph?'Железнодорожная проекция недоступна.':undefined));byId('reset').textContent=railZoomLabel(railway.getScale());}
     else byId('reset').textContent=Math.round((focusedWidget()?.getZoom()||zoom)/100)+'%';
-    enable(valid);refreshLogic(loc);
+    enable(valid);refreshLogic(loc);refreshPetri(loc);
   }
   function applyTheme() {
     const mode=effectiveTheme();
@@ -305,7 +333,7 @@
       while (pending) {
         const doc = pending; pending = undefined;
         if (doc.revision <= renderedRevision) continue;
-        railway.setWitness(null);
+        railway.setWitness(null);if(petriKey!==undefined)clearPetri();
         renderedRevision = doc.revision;
         const wasDsl=dsl;dsl=Boolean(doc.dsl);document.body.dataset.sourceFormat=dsl?'dsl':'native';
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;
@@ -355,7 +383,7 @@
   }
   enable(false);
   applyTheme(); updateView();
-  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
+  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['petri-view','petri'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
   byId('focus-parent').addEventListener('click',()=>setFocus(focus.slice(0,-1),true));
   themeSelect.addEventListener('change',()=>{themeMode=themeSelect.value;applyTheme();});
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
@@ -422,6 +450,10 @@
   new ResizeObserver(resize).observe(area);
   window.addEventListener('message',event=>{
     const doc=event.data;
+    if(doc?.type==='petriProjection'){
+      if(viewMode==='petri'&&doc.requestId===petriRequest&&doc.revision===renderedRevision&&doc.machine===petriMachine&&doc.projection)showPetriProjection(doc.projection);
+      return;
+    }
     if(doc?.type==='logicResult'){
       if(logicOpen&&doc.requestId===logicRequest&&doc.revision===renderedRevision&&doc.machine===logicMachine&&doc.report)showLogic(doc.report);
       return;

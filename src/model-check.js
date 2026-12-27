@@ -111,11 +111,11 @@ function compile(source,{dsl=false,contract=null,domains=null}={},meter=()=>{}){
  function checkedConfig(c){return property(c,invariants,'invariant');}
  function target(pointer){const seen=new Set();while(doc.items[pointer]?.type==='comment'){if(seen.has(pointer))throw new Unknown('Цикл комментариев');seen.add(pointer);pointer=doc.items[pointer].one;}return pointer;}
  // Walk the actual ports independently of the enumerated railway paths.
- function step(c,consume){
+ function step(c,consume,{checkProperties=true}={}){
   const current=states.get(c.mode),caseId=current.sourceId,trace=[],ports=[];
   let next=config(c.mode,c.input,c.data);
   if(current.kind==='terminal'){
-   const error=property(next,post,'post');
+   const error=checkProperties?property(next,post,'post'):null;
    return {before:c,after:next,edgeKey:null,sourceId:current.terminalId,steps:trace,terminal:true,error};
   }
   let pointer=target(doc.items[caseId].one),visits=0;
@@ -126,7 +126,7 @@ function compile(source,{dsl=false,contract=null,domains=null}={},meter=()=>{}){
     const to=n.content.slice('Переход:'.length).trim(),edgeKey=JSON.stringify([caseId,pointer,ports]),edge=edgeByKey.get(edgeKey);
     requireRule(edge&&edge.from===c.mode&&edge.to===to,'Маршрут не сопоставлен однозначно с рельсами');
     next=config(to,next.input,next.data);
-    return {before:c,after:next,edgeKey,sourceId:pointer,steps:trace,terminal:false,error:checkedConfig(next)};
+    return {before:c,after:next,edgeKey,sourceId:pointer,steps:trace,terminal:false,error:checkProperties?checkedConfig(next):null};
    }
    const h=handlers.get(pointer);requireRule(h,'Неподдерживаемый узел #'+pointer);
    if(n.type==='question'){
@@ -137,7 +137,7 @@ function compile(source,{dsl=false,contract=null,domains=null}={},meter=()=>{}){
     const updated=dict(next.data);
     for(const [name,value] of changes){if(!dataDomains[name].some(v=>equal(v,value)))throw new Incomplete('Значение вне объявленного dataDomains: '+name);updated[name]=value;}
     next=config(next.mode,next.input,updated);ports.push([pointer,null]);trace.push({sourceId:pointer,data:dict(next.data)});
-    const error=checkedConfig(next);
+    const error=checkProperties?checkedConfig(next):null;
     if(error)return {before:c,after:next,edgeKey:null,sourceId:pointer,steps:trace,terminal:false,error};
     pointer=target(n.one);
    }
@@ -182,4 +182,4 @@ function checkModel(source,options={}){
   return summary(e instanceof Incomplete?'incomplete':'unknown',String(e.message).slice(0,300));
  }
 }
-module.exports={checkModel,LIMITS};
+module.exports={checkModel,compileModel:compile,LIMITS};
