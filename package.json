@@ -1,8 +1,8 @@
 {
-  "name": "vscode-drakon",
-  "displayName": "DRAKON Preview",
+  "name": "vscode-drakon-railway-petri-model-checker",
+  "displayName": "DRAKON Railway, Petri & Model Checker",
   "description": "Offline DRAKON / DrakonHub preview: diagram, railway, finite model checking and colored Petri nets (read-only)",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "InExSu",
   "license": "MIT",
   "engines": {
@@ -17,22 +17,24 @@
     "flowchart",
     "visualization",
     "railway",
-    "DSL"
+    "DSL",
+    "Petri net",
+    "model checking"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/InExSu/VSCode-DRAKON.git"
+    "url": "https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker.git"
   },
   "main": "./src/extension.js",
   "activationEvents": [
-    "onCustomEditor:inexsu.drakonPreview",
-    "onCustomEditor:inexsu.drakonDslPreview",
-    "onCustomEditor:inexsu.petriPreview"
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.nativePreview",
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.dslPreview",
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.petriPreview"
   ],
   "contributes": {
     "customEditors": [
       {
-        "viewType": "inexsu.drakonPreview",
+        "viewType": "inexsu.drakonRailwayPetriModelChecker.nativePreview",
         "displayName": "DRAKON Preview",
         "selector": [
           {
@@ -45,7 +47,7 @@
         "priority": "default"
       },
       {
-        "viewType": "inexsu.drakonDslPreview",
+        "viewType": "inexsu.drakonRailwayPetriModelChecker.dslPreview",
         "displayName": "DRAKON Preview",
         "selector": [
           {
@@ -55,7 +57,7 @@
         "priority": "option"
       },
       {
-        "viewType": "inexsu.petriPreview",
+        "viewType": "inexsu.drakonRailwayPetriModelChecker.petriPreview",
         "displayName": "DRAKON Preview — Сеть Петри",
         "selector": [
           {

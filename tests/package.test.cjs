@@ -31,3 +31,11 @@ test('reject changed branding icon',async()=>{
   entries.set('extension/assets/icon.png',Buffer.from('modified'));
   assert.throws(()=>validateEntries(entries),/bytes differ/);
 });
+
+
+test('reject legacy Marketplace ID while retaining new version',async()=>{
+  const entries=await readEntries(output);
+  const xml=entries.get('extension.vsixmanifest').toString('utf8');
+  entries.set('extension.vsixmanifest',Buffer.from(xml.replace('Id="vscode-drakon-railway-petri-model-checker"','Id="vscode-drakon"')));
+  assert.throws(()=>validateEntries(entries),/Identity/);
+});

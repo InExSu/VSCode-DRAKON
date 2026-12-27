@@ -65,7 +65,7 @@ jobs:
           VERSION: ${{ steps.request.outputs.version }}
         run: |
           set -euo pipefail
-          file="vscode-drakon-$VERSION.vsix"
+          file="vscode-drakon-railway-petri-model-checker-$VERSION.vsix"
           cd dist
           sha256sum -c "$file.sha256"
           digest=$(sha256sum "$file" | cut -d' ' -f1)
@@ -99,13 +99,14 @@ jobs:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           set -euo pipefail
-          test "$GITHUB_REPOSITORY" = 'InExSu/VSCode-DRAKON'
+          test "$GITHUB_REPOSITORY" = 'InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker'
+          test "$GITHUB_REPOSITORY_ID" = '1512238106'
           test "$GITHUB_REF" = 'refs/heads/main'
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
           tag="v$VERSION"
-          file="vscode-drakon-$VERSION.vsix"
+          file="vscode-drakon-railway-petri-model-checker-$VERSION.vsix"
           cd verified
           test "$(find . -type f | wc -l)" -eq 2
           test "$(cat "$file.sha256")" = "$DIGEST  $file"
@@ -120,7 +121,7 @@ jobs:
           gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')
           test "$tag_sha" = "$GITHUB_SHA"
-          gh release create "$tag" "$file" "$file.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "DRAKON Preview $VERSION" --notes "$(printf '%s\n\n%s\n' 'Проверенная VSIX-сборка для локального просмотра ДРАКОН-схем. Установите через Install from VSIX… (VS Code).' "Verified VSIX for local DRAKON diagram preview. Install via Install from VSIX… in VS Code. SHA-256: $DIGEST")"
+          gh release create "$tag" "$file" "$file.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "DRAKON Railway, Petri & Model Checker $VERSION" --notes "$(printf '%s\n\n%s\n' 'Проверенная VSIX-сборка для локального просмотра ДРАКОН-схем. Установите через Install from VSIX… (VS Code).' "Verified VSIX for local DRAKON diagram preview. Install via Install from VSIX… in VS Code. SHA-256: $DIGEST")"
           mkdir -p roundtrip
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --pattern "$file.sha256" --dir roundtrip
           cmp "$file" "roundtrip/$file"
@@ -131,7 +132,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$GITHUB_SHA"
   publish_marketplace:
     needs: [build, publish]
-    if: ${{ success() && needs.build.outputs.marketplace == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'InExSu/VSCode-DRAKON' && github.actor == 'InExSu' && github.triggering_actor == 'InExSu' }}
+    if: ${{ success() && needs.build.outputs.marketplace == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker' && github.repository_id == '1512238106' && github.actor == 'InExSu' && github.actor_id == '36605404' && github.triggering_actor == 'InExSu' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

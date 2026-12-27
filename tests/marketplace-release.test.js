@@ -5,14 +5,14 @@ const {createHash}=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
 const {assertContext,validateRelease}=require('../scripts/check-marketplace-release.cjs');
-const version='0.2.0',digest='a'.repeat(64),sha='b'.repeat(40),file='vscode-drakon-'+version+'.vsix';
+const version='0.9.0',digest='a'.repeat(64),sha='b'.repeat(40),file='vscode-drakon-railway-petri-model-checker-'+version+'.vsix';
 const checksum=Buffer.from(digest+'  '+file+'\n');
 const checksumDigest=createHash('sha256').update(checksum).digest('hex');
-const url='https://github.com/InExSu/VSCode-DRAKON/releases';
+const url='https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases';
 const fixture=()=>({
-  event:'push',repository:'InExSu/VSCode-DRAKON',ref:'refs/heads/main',actor:'InExSu',triggeringActor:'InExSu',
+  event:'push',repository:'InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker',repositoryId:'1512238106',ref:'refs/heads/main',actor:'InExSu',actorId:'36605404',triggeringActor:'InExSu',
   sha,version,digest,size:'3441655',marketplace:'true',
-  manifest:{name:'vscode-drakon',publisher:'InExSu',version},
+  manifest:{name:'vscode-drakon-railway-petri-model-checker',publisher:'InExSu',version},
   request:{version,marketplace:true},
   tag:{ref:'refs/tags/v'+version,object:{type:'commit',sha}},
   release:{tag_name:'v'+version,draft:false,prerelease:false,html_url:url+'/tag/v'+version,assets:[
@@ -27,7 +27,11 @@ for(const [label,mutate] of [
  ['request not explicitly true',d=>delete d.request.marketplace],
  ['wrong request version',d=>d.request.version='0.1.0'],
  ['untrusted request field',d=>d.request.command='unexpected'],
- ['other repository',d=>d.repository='Other/VSCode-DRAKON'],
+ ['old repository',d=>d.repository='InExSu/VSCode-DRAKON'],
+ ['wrong numeric repository',d=>d.repositoryId='1'],
+ ['wrong numeric actor',d=>d.actorId='1'],
+ ['old extension identity',d=>d.manifest.name='vscode-drakon'],
+ ['other repository',d=>d.repository='Other/VSCode-DRAKON-Railway-Petri-Model-Checker'],
  ['other actor',d=>d.actor='other'],
  ['other retry actor',d=>d.triggeringActor='other'],
  ['non-main',d=>d.ref='refs/heads/topic'],
@@ -36,7 +40,7 @@ for(const [label,mutate] of [
  ['oversized package',d=>d.size='21000000'],
  ['unsafe version',d=>d.version='../../evil'],
  ['different publisher',d=>d.manifest.publisher='Other'],
- ['wrong manifest version',d=>d.manifest.version='0.9.0'],
+ ['wrong manifest version',d=>d.manifest.version='0.8.0'],
  ['tag moved',d=>d.tag.object.sha='c'.repeat(40)],
  ['tag wrong type',d=>d.tag.object.type='tag'],
  ['draft release',d=>d.release.draft=true],
@@ -64,6 +68,9 @@ test('workflow encodes default-off, main-only, post-release OIDC gates with no P
   assert.match(marketplace,/success\(\).*needs\.build\.outputs\.marketplace == 'true'.*github\.event_name == 'push'.*github\.ref == 'refs\/heads\/main'/);
   assert.match(marketplace,/permissions:\n      contents: read\n      id-token: write/);
   assert.ok(!marketplace.includes('contents: write'));
+  assert.ok(marketplace.includes("github.repository_id == '1512238106'"));
+  assert.ok(marketplace.includes("github.actor_id == '36605404'"));
+  assert.ok(before.includes("test \"$GITHUB_REPOSITORY_ID\" = '1512238106'"));
   assert.ok(!marketplace.includes('secrets.'));
   assert.ok(marketplace.includes('gh release download "$tag"'));
   assert.ok(!marketplace.includes('gh release create'));
