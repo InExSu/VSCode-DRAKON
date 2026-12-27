@@ -40,10 +40,18 @@ async function execute(op,value){
         await sleep(100);
       }throw Error('Timeout: actual Petri editor '+value);
     }
-    case 'petriState':return frame.locator('#petri-status').evaluate(s=>({state:s.dataset.state,steps:Number(s.dataset.steps),running:document.querySelector('#petri-play').getAttribute('aria-pressed'),playDisabled:document.querySelector('#petri-play').disabled,stepDisabled:document.querySelector('#petri-step').disabled,selected:document.querySelector('#petri-choice').value,visibility:document.visibilityState,marking:document.querySelector('#petri-marking').textContent,source:document.querySelector('#petri-source').textContent}));
+    case 'petriState':return frame.locator('#petri-status').evaluate(s=>({state:s.dataset.state,steps:Number(s.dataset.steps),revision:Number(s.dataset.revision),running:document.querySelector('#petri-play').getAttribute('aria-pressed'),playDisabled:document.querySelector('#petri-play').disabled,stepDisabled:document.querySelector('#petri-step').disabled,selected:document.querySelector('#petri-choice').value,visibility:document.visibilityState,marking:document.querySelector('#petri-marking').textContent,source:document.querySelector('#petri-source').textContent}));
     case 'petriSelect':await frame.locator('#petri-choice').selectOption(value);return true;
     case 'petriStep':await frame.locator('#petri-step').click();return true;
-    case 'petriPlay':await frame.locator('#petri-play').click();return true;
+    case 'petriPlay':{
+      const b=frame.locator('#petri-play');
+      // A single real keyboard activation (no force click, simulated DOM
+      // action, retries or arbitrary delay). Observe readiness first.
+      await frame.waitForFunction(()=>{const b=document.querySelector('#petri-play');return b&&!b.disabled&&b.getAttribute('aria-pressed')==='false';});
+      const before=await frame.locator('#petri-status').getAttribute('data-steps');
+      await b.press('Enter');
+      return frame.locator('#petri-status').evaluate((s,before)=>({before:Number(before),steps:Number(s.dataset.steps),revision:Number(s.dataset.revision),playing:document.querySelector('#petri-play').getAttribute('aria-pressed')==='true'}),before);
+    }
     case 'petriReset':await frame.locator('#petri-reset').click();return true;
 
     case 'hasCanvas':return (await frame.locator('#area canvas').count())>0;

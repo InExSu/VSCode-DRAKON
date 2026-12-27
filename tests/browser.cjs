@@ -51,6 +51,18 @@ async function checkPetri(browser,checked){
   if(process.env.PETRI_SCREENSHOT)await page.screenshot({path:process.env.PETRI_SCREENSHOT+'-step.png'});
   await page.locator('#petri-theme').selectOption('dark');
   assert.equal(await page.locator('#petri-map [data-id="paid"] [data-token-value]').getAttribute('fill'),tintB);
+  await page.locator('#petri-reset').click();await choice.selectOption('pay_b:1');
+  // Reproduce the failed release boundary exactly: a manual step commits
+  // but movement markers have not finished. A single Play click must be
+  // accepted even in that event turn, then continue from that marking.
+  const queued=await page.evaluate(()=>{
+   const step=document.querySelector('#petri-step'),play=document.querySelector('#petri-play'),s=document.querySelector('#petri-status');
+   step.click();const before={steps:Number(s.dataset.steps),stepDisabled:step.disabled,playDisabled:play.disabled};
+   play.click();return {before,steps:Number(s.dataset.steps),playing:play.getAttribute('aria-pressed')==='true'};
+  });
+  assert.deepEqual(queued,{before:{steps:1,stepDisabled:true,playDisabled:false},steps:1,playing:true});
+  await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='completed');
+  assert.equal(await page.locator('#petri-status').getAttribute('data-steps'),'6');
   await page.locator('#petri-reset').click();await choice.selectOption('reserve:0');
   // Start then pause in the same browser event turn: this proves exactly
   // one atomic firing was committed, regardless of animation duration.
