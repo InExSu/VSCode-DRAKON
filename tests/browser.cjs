@@ -105,7 +105,7 @@ async function run(){
         '/media/vendor/drakonwidget.js':'media/vendor/drakonwidget.js',
         '/media/preview.js':'media/preview.js',
         '/media/preview.css':'media/preview.css',
-        '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-view.js':'media/railway-view.js'
+        '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-view.js':'media/railway-view.js','/media/petri.css':'media/petri.css','/media/petri-model.js':'media/petri-model.js','/media/petri-view.js':'media/petri-view.js'
       };
       const p=url.startsWith(ORIGIN)?files[url.slice(ORIGIN.length)]:null;
       if (p) return route.fulfill({contentType:p.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,p))});
@@ -744,6 +744,34 @@ async function run(){
     await page.waitForFunction(()=>!document.querySelectorAll('.witness-track').length);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),modelSource);
     checked('Finite model counterexample shows exact source routes and steps, distinct themes, zoom/wrap/optimization persist, clear and new revision remove it');
+    await page.getByRole('button',{name:'Сеть Петри',exact:true}).click();
+    await page.waitForFunction(()=>window.hostMessages.some(m=>m.type==='projectPetri'));
+    const project=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='projectPetri').at(-1));
+    assert.deepEqual(Object.keys(project).sort(),['machine','requestId','revision','type']);
+    const projection=require('../src/petri-projection').projectPetri(modelSource,{dsl:true,contract});
+    await send({type:'petriProjection',revision:project.revision,requestId:project.requestId,machine:project.machine,projection});
+    await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='ready');
+    assert.equal(await page.locator('#petri-input option').count(),2);
+    await page.locator('#petri-input').selectOption('1');
+    assert.match(await page.locator('#petri-projection-refs').textContent(),/C2 · DONE.*reserved":false/);
+    if(process.env.PETRI_PROJECTION_SCREENSHOT)await page.screenshot({path:process.env.PETRI_PROJECTION_SCREENSHOT});
+    await page.getByRole('button',{name:'Шаг',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='1');
+    await page.locator('#petri-play').click();
+    await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='completed');
+    assert.equal(await page.locator('#petri-status').getAttribute('data-steps'),'2');
+    assert.match(await page.locator('#petri-marking').textContent(),/DONE.*Configuration: C2 ×1/);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();
+    assert.equal(await page.locator('#source-text').textContent(),modelSource);
+    await page.getByRole('button',{name:'Сеть Петри',exact:true}).click();
+    await page.waitForFunction(n=>window.hostMessages.filter(m=>m.type==='projectPetri').at(-1).requestId>n,project.requestId);
+    const newest=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='projectPetri').at(-1));
+    await send({type:'petriProjection',revision:project.revision,requestId:project.requestId,machine:project.machine,projection});
+    assert.equal(await page.locator('#petri-status').getAttribute('data-state'),'loading');
+    await send({type:'petriProjection',revision:newest.revision,requestId:newest.requestId,machine:newest.machine,projection:{status:'unsupported',reason:'Нет формального контракта'}});
+    await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='unknown');assert.equal(await page.locator('#petri-map [data-id]').count(),0);assert.match(await page.locator('#petri-error').textContent(),/Нет формального контракта/);
+    checked('DRAKON Petri button projects selected formal inputs, real model steps, exact final marking, source and stale/unsupported handling');
+
 
 
     assert.deepEqual(unexpected,[]);

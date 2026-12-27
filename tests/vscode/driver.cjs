@@ -31,6 +31,7 @@ async function execute(op,value){
       return process.versions.node;
     case 'find':return findFrame(value);
     case 'findDsl':return findFrame(value,'dsl');
+    case 'findNative':return findFrame(value,'native');
     case 'findPetri':{
       const deadline=Date.now()+18000;
       while(Date.now()<deadline){
@@ -41,6 +42,9 @@ async function execute(op,value){
       }throw Error('Timeout: actual Petri editor '+value);
     }
     case 'petriState':return frame.locator('#petri-status').evaluate(s=>({state:s.dataset.state,steps:Number(s.dataset.steps),revision:Number(s.dataset.revision),running:document.querySelector('#petri-play').getAttribute('aria-pressed'),playDisabled:document.querySelector('#petri-play').disabled,stepDisabled:document.querySelector('#petri-step').disabled,selected:document.querySelector('#petri-choice').value,visibility:document.visibilityState,marking:document.querySelector('#petri-marking').textContent,source:document.querySelector('#petri-source').textContent}));
+    case 'petriProjection':await frame.getByRole('button',{name:'Сеть Петри',exact:true}).press('Enter');return true;
+    case 'petriInput':await frame.locator('#petri-input').selectOption(value);return true;
+    case 'petriRefs':return frame.locator('#petri-projection-refs').textContent();
     case 'petriSelect':await frame.locator('#petri-choice').selectOption(value);return true;
     case 'petriStep':await frame.locator('#petri-step').click();return true;
     case 'petriPlay':{

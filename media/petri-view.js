@@ -1,11 +1,11 @@
 'use strict';
-(function(){
- const api=acquireVsCodeApi(),$=id=>document.getElementById('petri-'+id),svg=$('map');
+window.createPetriView=function(shell){
+ const $=id=>shell.querySelector('#petri-'+id),svg=$('map');
  const ns='http://www.w3.org/2000/svg',palette=['#85d9f5','#fbc77e','#aee597','#e0adf4','#f3abc2','#f0e887','#8ce0c9','#b3bdf8'];
  let revision=-1,net=null,mark=null,selected=null,history=[],running=false,animating=false,timer=null,animationTimer=null,frame=null,last=null;
  const svgEl=(tag,attrs={},label)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;};
  const html=(tag,label,cls)=>{const e=document.createElement(tag);if(label!==undefined)e.textContent=label;if(cls)e.className=cls;return e;};
- const labelFor=c=>net.transitions.find(t=>t.id===c.transition).label+' · '+Object.entries(c.values).map(([k,v])=>k+'='+JSON.stringify(v)).join(', ');
+ const labelFor=c=>{const bindings=Object.entries(c.values).map(([k,v])=>k+'='+JSON.stringify(v)).join(', ');return net.transitions.find(t=>t.id===c.transition).label+(bindings?' · '+bindings:'');};
  const valueText=v=>typeof v==='string'?v:JSON.stringify(v);
  function swatch(color,value){const ci=net.colors.findIndex(c=>c.id===color),vi=net.colors[ci].values.findIndex(v=>Object.is(v,value)||v===value);return palette[(ci*3+vi)%palette.length];}
  function cancel(){running=false;animating=false;clearTimeout(timer);clearTimeout(animationTimer);cancelAnimationFrame(frame);timer=null;animationTimer=null;frame=null;}
@@ -127,13 +127,18 @@
   running=true;controls();if(!animating)perform();
  };
  $('reset').onclick=()=>reset();
- $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;};
- window.addEventListener('message',e=>{
-  const d=e.data;if(d?.type!=='petri-document'||!Number.isSafeInteger(d.revision)||d.revision<=revision)return;revision=d.revision;$('status').dataset.revision=String(revision);
+ $('theme').onchange=()=>{shell.dataset.theme=$('theme').value;};
+ function load(d){
+  if(!Number.isSafeInteger(d.revision)||d.revision<=revision)return;revision=d.revision;$('status').dataset.revision=String(revision);
   cancel();net=null;mark=null;history=[];selected=null;last=null;svg.replaceChildren();$('main').hidden=true;
   $('title').textContent='Сеть Петри';$('status').textContent='Проверка модели…';$('source').textContent=typeof d.source==='string'?d.source:'';
   try{if(d.error)throw Error(d.error);net=PetriModel.compile(d.source);$('error').hidden=true;$('title').textContent=net.name;$('main').hidden=false;reset();}
   catch(e){$('error').hidden=false;$('error').textContent='Неподдерживаемая модель: '+String(e.message).slice(0,300);$('status').textContent='Модель недоступна';$('status').dataset.state='unknown';controls();}
- });
+ }
+ return {load,pause:()=>{running=false;clearTimeout(timer);timer=null;controls();},hide:()=>{cancel();net=null;mark=null;svg.replaceChildren();$('main').hidden=true;controls();}};
+};
+if(document.body.dataset.standalonePetri==='true'){
+ const api=acquireVsCodeApi(),view=window.createPetriView(document.body);
+ window.addEventListener('message',e=>{if(e.data?.type==='petri-document')view.load(e.data);});
  api.postMessage({type:'ready'});
-})();
+}
