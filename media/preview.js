@@ -10,7 +10,7 @@
   let hierarchy, rootToggles=new Map(),childWidgets=new Map(),hierarchyDirty=true;
   const expanded=new Set();
   const sourceView=byId('source-text'), themeSelect=byId('theme');
-  const controls = ['minus','reset','plus','home'].map(byId);
+  const controls = ['minus','reset','plus','fit-view','home'].map(byId);
   let widget, current, pending, renderedRevision = -1, running = false, layoutDirty = false, zoom = 10000;
   const palette = {
     light:{background:'#f5f6f8',iconBack:'#ffffff',iconBorder:'#53677b',color:'#172b3a',backText:'#172b3a',lineColor:'#33495b',
@@ -96,7 +96,7 @@
     sourceView.hidden=!json;
     byId('railway-panel').hidden=!rail;
     byId('location').textContent=loc.trail.join(' / ');
-    byId('focus-parent').hidden=!loc.hasParent||rail;
+    byId('focus-parent').hidden=!loc.hasParent||rail;byId('home').hidden=rail;
     const text=typeof loc.text==='string'?loc.text:'Исходный текст недоступен.';
     if(sourceView.textContent!==text)sourceView.textContent=text;
     hierarchyArea.hidden=!diagramView||!hierarchy||renderedError||dsl;
@@ -283,7 +283,18 @@
   byId('minus').addEventListener('click',()=>viewMode==='railway'?railway.zoom(.8):updateZoom(Math.round((focusedWidget()?.getZoom()||zoom)/1.25)));
   byId('plus').addEventListener('click',()=>viewMode==='railway'?railway.zoom(1.25):updateZoom(Math.round((focusedWidget()?.getZoom()||zoom)*1.25)));
   byId('reset').addEventListener('click',()=>viewMode==='railway'?railway.reset():updateZoom(10000));
-  byId('home').addEventListener('click',()=>viewMode==='railway'?railway.fit():focusedWidget()?.goHome());
+  byId('home').addEventListener('click',()=>focusedWidget()?.goHome());
+  byId('fit-view').addEventListener('click',()=>{
+    if(viewMode==='railway'){railway.fit();return;}
+    const target=focusedWidget();
+    const card=focus.length?[...hierarchyArea.querySelectorAll('.hierarchy-card')].find(c=>c.dataset.path===hierarchy?.root+'/'+focus.join('/')):area;
+    const canvas=card?.querySelector('canvas'),box=target?.getDiagramBox();
+    if(!target||!canvas||!box||!(box.width>0&&box.height>0))return;
+    // DrakonWidget's supported minimum scale is 25%; very large diagrams
+    // still require panning. Preserve its original Home action separately.
+    updateZoom(Math.floor(10000*Math.min(1,(canvas.width-40)/box.width,(canvas.height-40)/box.height)));
+    target.goHome();
+  });
   // Defensive link interception: the model never contains active links, and
   // neither source text nor vendor controls can navigate outside the preview.
   document.addEventListener('click',event=>{

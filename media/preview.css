@@ -51,3 +51,5 @@ body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; 
 
 #focus-parent[hidden]{display:none}
 #location{overflow-wrap:anywhere}
+
+#home[hidden]{display:none}

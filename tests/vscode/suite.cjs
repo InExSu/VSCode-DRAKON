@@ -167,10 +167,10 @@ async function run(){
     await ui.call('json');await until(async()=>await ui.call('source')===childSource,'exact selected child JSON');
     await ui.call('diagram');await until(async()=>await ui.call('hierarchyCount')===1,'native selected child restored');assert.equal(await ui.call('location'),'order / fulfillment');
     await ui.call('railway');assert.deepEqual(await ui.call('railEdges'),edges);
-    await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom');
+    const baseZoom=await ui.call('railZoom');await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom');
     const changedChild=JSON.stringify({...JSON.parse(childSource),name:'Схема ребёнка обновлена'});await fs.writeFile(childPath+'.tmp',changedChild);await fs.rename(childPath+'.tmp',childPath);
     await until(async()=>String(await ui.call('railTitle')).includes('Схема ребёнка обновлена'),'child Railway external refresh');
-    assert.deepEqual(await ui.call('railZoom'),beforeZoom);
+    assert.deepEqual(await ui.call('railZoom'),beforeZoom);await ui.call('fit');assert.deepEqual(await ui.call('railZoom'),baseZoom);
     await ui.call('json');await until(async()=>await ui.call('source')===changedChild,'updated child source snapshot');
     assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
     console.log('DESKTOP OK same tab Native/Railway/Source, exact child navigation, optimization/restoration, external child refresh');

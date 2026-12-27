@@ -65,6 +65,7 @@ async function execute(op,value){
     case 'railSummary':return frame.locator('#railway-summary').textContent();
     case 'railEdges':return frame.locator('#railway-world .edge').evaluateAll(es=>es.map(e=>[e.dataset.from,e.dataset.to,e.getAttribute('aria-label'),e.querySelector('.track').getAttribute('d')]));
     case 'railZoom':return {label:await frame.locator('#reset').textContent(),transform:await frame.locator('#railway-world').getAttribute('transform')};
+    case 'fit':await frame.locator('#fit-view').click();return true;
     case 'zoomPlus':await frame.locator('#plus').click();return true;
     case 'railBands':return Number(await frame.locator('#railway-svg').getAttribute('data-bands'));
     case 'location':return frame.locator('#location').textContent();

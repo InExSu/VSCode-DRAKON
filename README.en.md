@@ -25,7 +25,7 @@ DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sendin
 - `*.drakon` and `*.drakon.json`: native DrakonHub JSON with `type: "drakon"` and an `items` dictionary. Compatible DrakonWidget JSON with `name` and `items` but no `type` is also recognized by its structure, not merely the file extension.
 - Native DrakonWidget 1.5.7 layout, including silhouettes, questions, loops, parallel branches and Russian text.
 - Preview updates when an agent modifies the source file; the ordinary text editor remains available (**Reopen Editor With… → Text Editor**).
-- Zoom, scrolling, drag to pan, go to diagram start, and readable JSON/graph errors.
+- Zoom, scrolling, drag to pan, Fit in both views (native minimum 25%; oversized diagrams require panning), go to diagram start, and readable JSON/graph errors.
 - **Diagram / Railway / Source** controls switch between three views in the same editor. Source displays the exact read-only text of the selected machine, including when the JSON is invalid.
 - Semantic colors distinguish decisions, loops, calls and waits; light, dark and automatic themes follow the selected VS Code theme. Connecting lines are light on dark backgrounds and dark on light backgrounds, including high-contrast themes.
 - Description and hints (`description`, `hint`) are displayed as plain text. A reachable, named nonterminating branch with a pause in every cycle is displayed with a warning rather than a preview error.
@@ -127,7 +127,7 @@ DrakonWidget is vendored locally under its original Unlicense; see [NOTICE](medi
 
 ### Verification of the 0.4.0 candidate
 
-Locally: 121 Node tests, 37 actual Chromium scenarios and 6 VSIX package checks. Native/DSL parity, exact guards, 2 → 0 crossings, Snake, restoring original layout, selected child and exact source after atomic refresh, preserved zoom, repeated insertion IDs, invalid references and zero network/writes are checked. CI runs these checks and actual VS Code stable + 1.85.0; see the exact commit's CI result. Desktop Windows/macOS have not been separately tested.
+Locally: 121 Node tests, 38 actual Chromium scenarios and 6 VSIX package checks. Native/DSL parity, exact guards, 2 → 0 crossings, Snake, restoring original layout, selected child and exact source after atomic refresh, preserved zoom, repeated insertion IDs, invalid references and zero network/writes are checked. CI runs these checks and actual VS Code stable + 1.85.0; see the exact commit's CI result. Desktop Windows/macOS have not been separately tested.
 
 ### Historical verification of version 0.3.0
 

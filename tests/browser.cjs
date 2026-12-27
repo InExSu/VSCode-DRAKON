@@ -239,6 +239,12 @@ async function run(){
     await page.waitForTimeout(200);
     const drag=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     assert.notEqual(home,drag); checked('Drag pans in read-only mode');
+    await page.getByRole('button',{name:'Вписать',exact:true}).click();
+    await page.waitForFunction(()=>parseInt(document.querySelector('#reset').textContent,10)<100);
+    assert.ok(parseInt(await page.locator('#reset').textContent(),10)>=25);
+    await page.locator('#reset').click();await page.waitForFunction(()=>document.querySelector('#reset').textContent==='100%');
+    checked('Common Fit uses native diagram bounds and retains Home and 100% reset');
+
     const compatible=JSON.parse(fixture('minimal'));delete compatible.type;delete compatible.items['2'];compatible.name='Совместимый JSON';
     await show('compatible-widget-json',JSON.stringify(compatible));
     const modified=JSON.parse(fixture('minimal'));modified.name='Агент сохранил новую схему';
@@ -338,6 +344,9 @@ async function run(){
     const lightRail=await page.locator('#railway-world .track').first().evaluate(e=>getComputedStyle(e).stroke);
     await page.locator('#theme').selectOption('dark');assert.notEqual(await page.locator('#railway-world .track').first().evaluate(e=>getComputedStyle(e).stroke),lightRail);
     await page.locator('#theme').selectOption('light');
+    const fitBefore=await page.locator('#railway-world').getAttribute('transform');
+    await page.locator('#plus').click();assert.notEqual(await page.locator('#railway-world').getAttribute('transform'),fitBefore);
+    await page.getByRole('button',{name:'Вписать',exact:true}).click();assert.equal(await page.locator('#railway-world').getAttribute('transform'),fitBefore);
     if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-railway.png'});
     await page.getByRole('button',{name:'Исходный вид',exact:true}).click();assert.deepEqual(await routes(),edges);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),fullHierarchy.machines.fulfillment.sourceText);
