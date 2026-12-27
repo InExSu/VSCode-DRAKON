@@ -1,7 +1,7 @@
 'use strict';
 const {randomBytes}=require('node:crypto');
 const {limits}=require('../media/petri-model');
-function petriBody(){return `<header><div><strong id="petri-title">Сеть Петри</strong><small>Только просмотр · локальная конечная модель</small></div>
+function petriBody(projected=false){return `<header><div><strong id="petri-title">Сеть Петри</strong><small>Только просмотр · локальная конечная модель</small></div>
  <div class="controls">
  <label id="petri-input-label" hidden>Вход <select id="petri-input"></select></label><button id="petri-step" disabled>Шаг</button><button id="petri-play" aria-pressed="false" disabled>Пуск</button><button id="petri-reset" disabled>Сначала</button><label>Тема <select id="petri-theme"><option value="auto">Авто</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label></div></header>
  <p id="petri-error" role="alert" hidden></p><div id="petri-status" role="status" aria-live="polite">Загрузка…</div>
@@ -9,7 +9,7 @@ function petriBody(){return `<header><div><strong id="petri-title">Сеть Пе
  <aside><h2>Диспетчерская</h2><label for="petri-choice">Выбранное разрешённое связывание</label><select id="petri-choice"></select><p class="muted">Пуск: выбранное связывание, затем первое разрешённое в порядке файла. Пауза останавливает следующий шаг; текущее срабатывание уже атомарно завершено.</p>
  <h3>Доступность переходов</h3><div id="petri-choices"></div><h3>Цвета / значения</h3><div id="petri-colors"></div>
  <details id="petri-projection-details" hidden open><summary>Соответствие исходной схеме</summary><pre id="petri-projection-refs"></pre></details><h3>Маркировка</h3><div id="petri-marking"></div><h3>История шагов</h3><ol id="petri-history"></ol>
- <details><summary>Исходник (точный текст)</summary><pre id="petri-source"></pre></details>
+ <details><summary>${projected?'Временная сгенерированная сеть (не исходник ДРАКОН)':'Исходник (точный текст)'}</summary><pre id="petri-source"></pre></details>
  </aside></main>
  <footer>Круг — место · прямоугольник — переход · фишка — типизированное значение · стрелка — входная или выходная дуга; зелёный — разрешён, пунктир — выбран, фиолетовый — последний шаг. Анимация не моделирует длительность.</footer>
 `;}

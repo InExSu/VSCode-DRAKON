@@ -78,3 +78,5 @@ body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; 
 #logic-model[data-state="counterexample"]{border-left:3px solid var(--vscode-editorError-foreground,#bd2434);padding-left:8px}
 #logic-model ol{padding-left:24px;font-variant-numeric:tabular-nums}
 #logic-model li small{display:block;white-space:pre-wrap;user-select:text}
+
+.theme-label[hidden]{display:none}

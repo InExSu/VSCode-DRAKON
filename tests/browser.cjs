@@ -754,6 +754,7 @@ async function run(){
     assert.equal(await page.locator('#petri-input option').count(),2);
     await page.locator('#petri-input').selectOption('1');
     assert.match(await page.locator('#petri-projection-refs').textContent(),/C2 · DONE.*reserved":false/);
+    if(process.env.PETRI_PROJECTION_SCREENSHOT)await page.screenshot({path:process.env.PETRI_PROJECTION_SCREENSHOT});
     await page.getByRole('button',{name:'Шаг',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='1');
     await page.locator('#petri-play').click();

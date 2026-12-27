@@ -196,10 +196,10 @@
     const json=viewMode==='json',rail=viewMode==='railway',petri=viewMode==='petri',diagramView=viewMode==='diagram';
     const loc=location();
     if(lastWitnessLocation!==loc.key){railway.setWitness(null);lastWitnessLocation=loc.key;}
-    byId('footer-help').textContent=rail?'Колесо — масштаб · перетаскивание — панорама · рельсы показывают связи, не симуляцию':json?'Исходный текст — только просмотр':'Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама';
+    byId('footer-help').textContent=petri?'Временная проекция формальной модели · исходник не изменяется':rail?'Колесо — масштаб · перетаскивание — панорама · рельсы показывают связи, не симуляцию':json?'Исходный текст — только просмотр':'Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама';
     area.classList.toggle('not-visible',!diagramView);
     area.setAttribute('aria-hidden',String(!diagramView));
-    sourceView.hidden=!json;petriPanel.hidden=!petri;
+    sourceView.hidden=!json;petriPanel.hidden=!petri;themeSelect.closest('label').hidden=petri;
     byId('railway-panel').hidden=!rail;
     byId('location').textContent=loc.trail.join(' / ');
     byId('focus-parent').hidden=!loc.hasParent||rail;byId('home').hidden=rail||petri;
