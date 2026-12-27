@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.6.0-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.7.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Русский](README.md) · **English**
 
-**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.6.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.6.0/vscode-drakon-0.6.0.vsix)**
+**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON/releases)** · **[Download DRAKON Preview 0.7.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON/releases/download/v0.7.0/vscode-drakon-0.7.0.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
@@ -18,7 +18,7 @@ DRAKON Preview is a VS Code extension for viewing DRAKON diagrams without sendin
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/vscode-preview.png" alt="DRAKON diagram preview in VS Code" width="900">
 
-## Features in version 0.6.0
+## Features in version 0.7.0
 
 Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon) or use the version-specific VSIX above.
 
@@ -30,7 +30,7 @@ Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/ite
 - Semantic colors distinguish decisions, loops, calls and waits; light, dark and automatic themes follow the selected VS Code theme. Connecting lines are light on dark backgrounds and dark on light backgrounds, including high-contrast themes.
 - Description and hints (`description`, `hint`) are displayed as plain text. A reachable, named nonterminating branch with a pause in every cycle is displayed with a warning rather than a preview error.
 
-## Railway — 0.6.0
+## Railway — 0.7.0
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/red-dragon-railway-buran-right.png" alt="Dragon with a gamepad on a railway, Buran in the sky" width="650">
 
@@ -67,7 +67,7 @@ A normal cycle with an exit or a closed polling loop with an explicit pause on e
 
 A **normalized** automaton is a directed labeled multigraph: vertices are states, edges are individual transitions carrying guards and actions. Representations of that automaton are isomorphic only under a bijection of states and individual transitions preserving endpoints and labels, including guards/actions. A DRAKON silhouette may repeat a state name in addresses; Railway represents the same state by one station with multiple incoming or outgoing tracks. DRAKON makes a handler convenient to read sequentially; Railway favors an overview of state connections, back edges and cycles. An arbitrary DRAKON algorithm with nested loops, concurrency or computation is not necessarily isomorphic to such a graph: semantics must first be made explicit. Moving stations or bending tracks does not change logic.
 
-### Model checking and counterexamples (new in main)
+### Model checking and counterexamples
 
 This is a separate check, not another name for static graph traversal. For a supported standalone automaton with canonical `$ Управляющее состояние` dispatcher and sibling `<name>.model.json`, the extension explores **reachable configurations** (mode, immutable inputs, local data), checks properties, and records predecessors. A step follows the actual question ports and atomic declarative `set` actions; rules do not duplicate the transitions. An invariant violation (on entry, after set or mode transition) or a declared postcondition failure at outcome yields a shortest trace in handler steps, replayed afresh by a pure interpreter. The trace records inputs, values, modes, exact port/action IDs and the failure; a failed partial handler is marked at its current station, without falsely highlighting an untraversed track.
 
@@ -84,6 +84,20 @@ This is a separate check, not another name for static graph traversal. For a sup
 In **Diagram** or **Railway**, click **Сохранить PNG** (Save PNG) and choose a file in the VS Code Save dialog. The entire selected machine is exported, not just the visible viewport: pan and zoom do not affect the PNG. Railway preserves Snake / Straighten, optimization and the current theme. Very large diagrams are scaled down to at most 8192 pixels per side and 24 million pixels total, without cropping. Source files are not changed and no network requests are made; export is unavailable in Source and for invalid diagrams.
 
 In Snake mode, adjacent stations in the same column use a short direct vertical track unless parallel edges connect them. Overlapping vertical runs in an outer gutter are 18 world pixels apart (15 pixels of clearance for nominal 3px strokes); a shared source port remains shared. Graph topology is unchanged. Five symbols (🔔 station, 🏹 switch/condition, ⚡ action, 🧩 call, 🏁 terminal) use embedded SVG outlines, identical in the viewer and PNG without relying on emoji fonts. A control-mode station with a call keeps its station symbol and gets a secondary CALL label.
+
+## Colored Petri net (new in main)
+
+Parallel processes and resources have a **separate optional `*.petri.json` model**. Open it via **Reopen Editor With… → DRAKON Preview — Сеть Петри**. Ordinary JSON editing remains the default; the DRAKON and Railway modes are unchanged. This is an independent explicitly declared format, not an automatically derived second source of truth for an existing diagram. Translating DrakonHub concurrent/composition manifests requires a proven correspondence of configurations and atomic transitions and is not yet supported. No general isomorphism between arbitrary DRAKON and colored Petri nets is asserted.
+
+Mathematically the net is a directed bipartite graph of **places** (circles) and **transitions** (rectangles). A token's color is its type and concrete value, not decoration; a place's marking is a multiset of values with multiplicities. A transition is enabled for a specific variable binding when its guard is true, every input token is available and place capacity will not be exceeded after firing. It **atomically** consumes all input tokens and produces all output tokens, with no partial update. Independent transitions can be selected in different orders; waiting for a missing token is visible in the dispatcher. Animation depicts an already committed atomic step, not actual operation duration.
+
+**Example:** [order.petri.json](https://github.com/InExSu/VSCode-DRAKON/blob/main/tests/fixtures/order.petri.json). Orders A and B are distinct Order values; two stock units are Unit value 1 with count 2. Reservation and payment execute independently: pay B first, reserve A first, or select another enabled order. Preparing an order requires reservation and payment of that same Order value. Select an enabled binding and click **Шаг** (Step). Green border means enabled, dashed means selected, purple means last firing; colored tokens move along the actual used arcs. The dispatcher shows guards, waiting reasons, precise marking, colors and history. **Пуск** (Play) fires the selected binding then the first enabled binding in file order; **Пауза** (Pause) stops the next firing (the current atomic firing is already committed). **Сначала** (Reset) restores the initial marking. Two completed orders reach the same final marking after six firings in different orders.
+
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/petri-order-step.png" alt="Colored Petri net showing paid token B, independent stock and waiting" width="900">
+
+**Format v1:** `type: "colored-petri"`, `version: 1`, name; finite `colors` (bool/int/str type and values); `places` with unique id, label, color, capacity, initial (value/count); `transitions` with id, label, bindings (variable→color), optional guard, consume/produce (place, value or `$variable`, positive count). Guard expressions support literals, declared variables and typed not/and/or/eq/ne/lt/le/gt/ge. No arbitrary code, real effects, timing, inhibitor/reset arcs or automatic composition. Optional `final` declares an **exact** final marking (place/value/count; other places are empty): completion means that marking is reached and no binding is enabled. No enabled bindings at a different marking is blocked, not success; without final, stopping is unclassified.
+
+Limits: 300k characters, 32 places, 32 transitions, 128 arcs, 16 colors of up to 16 values, place capacity ≤64, at most 4 variables per transition, 512 bindings per net and 128 animation steps. Unknown formats, operators or colors fail closed. Hue is a reading aid; token identity is always the declared type and value shown in labels/marking. This is local interactive simulation of the selected schedule, not exhaustive verification of arbitrary nets; the example test independently explores 25 reachable markings and one terminal marking. No source changes or network calls occur. New revisions reset to the initial marking.
 
 ## Hierarchy preview
 
@@ -162,11 +176,15 @@ npm run test:package
 npm run test:desktop
 ```
 
-The verified `dist/vscode-drakon-0.6.0.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
+The verified `dist/vscode-drakon-0.7.0.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON/actions/workflows/ci.yml) runs Node tests, Chromium tests, actual desktop VS Code checks and packaging on a clean checkout. A successful run stores the VSIX and its SHA-256 as a temporary artifact (7 days) which can be downloaded from that run. The badge reports the real workflow result; status may be unavailable until the first run on main. CI does not publish to Marketplace or create a GitHub Release.
 
 DrakonWidget is vendored locally under its original Unlicense; see [NOTICE](media/vendor/NOTICE.md). The extension code uses MIT (see LICENSE). README badges are GitHub/badge links; the diagram viewer makes no network requests.
+
+### Verification of version 0.7.0
+
+[PR #17 CI](https://github.com/InExSu/VSCode-DRAKON/actions/runs/52122985761) confirms 150 Node tests, 45 Chromium scenarios, 6 package checks and actual VS Code stable/1.85.0 on Linux. Covers finite model exploration, counterexample replay, exact tracks through optimization/Snake, and clearing the trace on model updates. Windows/macOS desktop are not separately verified; termination and arbitrary code correctness are not proved.
 
 ### Verification of version 0.6.0
 

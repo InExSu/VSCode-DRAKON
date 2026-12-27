@@ -266,6 +266,23 @@ async function run(){
     await ui.call('logic');await until(async()=> (await ui.call('modelReport')).state==='complete','correct model completes exhaustive finite check');
     assert.equal(await fs.readFile(finiteFile,'utf8'),finiteSource);assert.equal(await fs.readFile(finiteModel,'utf8'),JSON.stringify(repaired));
     console.log('DESKTOP OK real sibling finite model, replayed witness on exact rails, optimize/Snake, model external change clears stale trace and repaired model completes');
+    const petriPath=path.join(work,'order.petri.json'),petriSource=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/order.petri.json'),'utf8');
+    await fs.writeFile(petriPath,petriSource);
+    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(petriPath),'inexsu.petriPreview');
+    await ui.call('findPetri','Два заказа: склад и оплата');
+    await until(async()=> (await ui.call('petriState')).state==='ready','actual Petri model');
+    await ui.call('petriSelect','pay_b:1');await ui.call('petriStep');
+    const afterPetri=await until(async()=>{const s=await ui.call('petriState');return s.steps===1&&s;},'actual selected transition');
+    assert.match(afterPetri.marking,/Оплачено \(1\/2\)Order: B ×1/);
+    await ui.call('petriPlay');await until(async()=> (await ui.call('petriState')).state==='completed','automatic exact final marking');
+    const completedPetri=await ui.call('petriState');assert.equal(completedPetri.steps,6);assert.match(completedPetri.marking,/Заказы готовы \(2\/2\)Order: A ×1Order: B ×1/);
+    assert.equal(completedPetri.source,petriSource);assert.equal(await fs.readFile(petriPath,'utf8'),petriSource);
+    const changedPetri=petriSource.replace('Два заказа: склад и оплата','Обновлённая сеть');
+    await fs.writeFile(petriPath+'.tmp',changedPetri);await fs.rename(petriPath+'.tmp',petriPath);
+    await ui.call('findPetri','Обновлённая сеть');const freshPetri=await until(async()=>{const s=await ui.call('petriState');return s.state==='ready'&&s.steps===0&&s;},'source revision resets marking');
+    assert.equal(freshPetri.source,changedPetri);assert.equal(await fs.readFile(petriPath,'utf8'),changedPetri);
+    console.log('DESKTOP OK optional Petri custom editor, chosen typed binding, automatic final marking, external revision reset, exact unchanged source');
+
 
 
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');

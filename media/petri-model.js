@@ -13,7 +13,6 @@
  const text=(s,where)=>{must(typeof s==='string'&&s.length>0&&s.length<=120,where+': неверная подпись');return s;};
  const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
  const equal=(a,b)=>typeof a===typeof b&&a===b;
- const key=(p,v)=>p+'/'+v;
  function compile(source){
   must(typeof source==='string'&&source.length<=limits.size,'Файл превышает предел 300 000 символов');
   const raw=JSON.parse(source.replace(/^\uFEFF/,''));fields(raw,['type','version','name','colors','places','transitions','final'],'Сеть');
@@ -73,7 +72,7 @@
     fields(a,['place','value','count'],'Дуга');const p=placeMap.get(a.place);
     must(p&&integer(a.count,1,p.capacity),'Неверная дуга '+t.id);
     const variable=typeof a.value==='string'&&a.value.startsWith('$')?a.value.slice(1):null;
-    if(variable)must(t.bindings[variable]===p.color,'Цвет переменной не совпадает с позицией '+p.id);else tokenIndex(p,a.value);
+    if(variable!==null)must(own(t.bindings,variable)&&t.bindings[variable]===p.color,'Цвет переменной не совпадает с позицией '+p.id);else tokenIndex(p,a.value);
     arcCount++;must(arcCount<=limits.arcs,'Предел дуг');
     return {id:t.id+':'+kind+':'+index,place:p.id,value:a.value,count:a.count,variable,kind};
    }
@@ -85,7 +84,7 @@
      must(++combos<=limits.combinations,'Предел всех bindings');const values={...b};
      const before=zero(),after=zero(),resolved=[];
      for(const a of [...consume,...produce]){
-      const p=placeMap.get(a.place),v=a.variable?values[a.variable]:a.value;
+      const p=placeMap.get(a.place),v=a.variable!==null?values[a.variable]:a.value;
       add(a.kind==='consume'?before:after,p,tokenIndex(p,v),a.count);resolved.push({...a,resolved:v,color:p.color});
      }
      bindings.push({id:t.id+':'+bindings.length,transition:t.id,values,guard:guard.run(values),before,after,arcs:resolved});return;
@@ -112,7 +111,8 @@
    return {mark:next,transition:b.transition,values:{...b.values},arcs:b.arcs.map(a=>({...a}))};
   }
   function status(m){const options=choices(m),enabled=options.filter(b=>b.enabled).length,atFinal=final!==null&&m.every((counts,i)=>counts.every((n,j)=>n===final[i][j]));return {enabled,atFinal,status:enabled?'ready':atFinal?'completed':final===null?'stopped':'blocked'};}
-  return {name:text(raw.name,'Название'),colors,places:places.map(({initial,...p})=>p),transitions:transitions.map(({bindings,...t})=>t),initial:()=>copy(initial),choices,fire,status,final:final?copy(final):null};
+  const presentation=JSON.parse(JSON.stringify({colors,places:places.map(({initial,...p})=>p),transitions:transitions.map(({bindings,...t})=>t)}));
+  return {name:text(raw.name,'Название'),...presentation,initial:()=>copy(initial),choices,fire,status,final:final?copy(final):null};
  }
  return {compile,limits};
 });
