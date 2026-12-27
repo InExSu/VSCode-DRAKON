@@ -41,3 +41,5 @@ body.petri-shell{height:100vh}
 #petri-conversion-panel{position:absolute;inset:0;height:100%}
 .petri-shell[hidden],#petri-input-label[hidden],#petri-projection-details[hidden]{display:none}
 #petri-projection-refs{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+#petri-input{max-width:min(360px,45vw)}
+#petri-choice{max-width:100%}

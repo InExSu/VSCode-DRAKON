@@ -5,7 +5,7 @@ window.createPetriView=function(shell){
  let revision=-1,net=null,mark=null,selected=null,history=[],running=false,animating=false,timer=null,animationTimer=null,frame=null,last=null;
  const svgEl=(tag,attrs={},label)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;};
  const html=(tag,label,cls)=>{const e=document.createElement(tag);if(label!==undefined)e.textContent=label;if(cls)e.className=cls;return e;};
- const labelFor=c=>net.transitions.find(t=>t.id===c.transition).label+' · '+Object.entries(c.values).map(([k,v])=>k+'='+JSON.stringify(v)).join(', ');
+ const labelFor=c=>{const bindings=Object.entries(c.values).map(([k,v])=>k+'='+JSON.stringify(v)).join(', ');return net.transitions.find(t=>t.id===c.transition).label+(bindings?' · '+bindings:'');};
  const valueText=v=>typeof v==='string'?v:JSON.stringify(v);
  function swatch(color,value){const ci=net.colors.findIndex(c=>c.id===color),vi=net.colors[ci].values.findIndex(v=>Object.is(v,value)||v===value);return palette[(ci*3+vi)%palette.length];}
  function cancel(){running=false;animating=false;clearTimeout(timer);clearTimeout(animationTimer);cancelAnimationFrame(frame);timer=null;animationTimer=null;frame=null;}
