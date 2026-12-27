@@ -50,6 +50,7 @@
     theme:semanticTheme(effectiveTheme())
   };
   const setStatus = value => { status.textContent = value; };
+  const logicModel=byId('logic-model');
   const logicButton=byId('logic-analysis'),logicPanel=byId('logic-panel'),logicSummary=byId('logic-summary'),logicFindings=byId('logic-findings'),logicLimits=byId('logic-limit-list');
   let logicOpen=false,logicKey,logicRequest=0,logicMachine=null;
   function refreshLogic(loc){
@@ -59,7 +60,7 @@
     logicKey=key;logicMachine=loc.path.length?loc.trail.at(-1):null;
     byId('logic-title').textContent='Анализ логики'+(loc.trail.length?' · '+loc.trail.join(' / '):'');
     logicPanel.dataset.state='loading';logicSummary.textContent='Проверяю текущую схему…';
-    logicFindings.replaceChildren();logicLimits.replaceChildren();
+    logicFindings.replaceChildren();logicLimits.replaceChildren();logicModel.replaceChildren();
     api.postMessage({type:'analyzeLogic',requestId:++logicRequest,revision:renderedRevision,machine:logicMachine});
   }
   function showLogic(report){
@@ -67,6 +68,7 @@
     const status={complete:'Проверки в поддерживаемых пределах завершены.',partial:'Частичная проверка: есть непроверенные свойства.',unsupported:'Эта схема пока не поддерживается анализатором.'}[report.status]||'Анализ не завершён.';
     const profile={modes:'Управляющие состояния',flow:'Явные связи иконок','flow-fallback':'Только структура иконок (модель состояний неполна)'}[report.profile]||'';
     logicSummary.textContent=status+(profile?' '+profile+'. Узлы: '+report.nodeCount+', переходы: '+report.edgeCount+'. Начало: '+(report.entry??'не подтверждено')+'.':'');
+    showModel(report.modelCheck);
     const groups=[['structural','Структурные факты'],['warning','Предупреждения'],['unknown','Не проверено'],['info','Наблюдения']];
     logicFindings.replaceChildren();
     const findings=Array.isArray(report.findings)?report.findings:[];
@@ -85,6 +87,30 @@
     }
     if(report.omitted){const p=document.createElement('p');p.textContent='Не показано замечаний из-за лимита: '+report.omitted;logicFindings.append(p);}
     logicLimits.replaceChildren();for(const text of report.limitations||[]){const li=document.createElement('li');li.textContent=text;logicLimits.append(li);}
+  }
+  function showModel(result){
+    logicModel.replaceChildren();logicModel.dataset.state=result?.status||'unknown';
+    const h=document.createElement('h3');h.textContent='Model checking · конечная модель';logicModel.append(h);
+    const p=document.createElement('p'),labels={complete:'Полный перебор объявленной конечной модели.',counterexample:'Найден проверенный контрпример.',incomplete:'Перебор неполный.',unknown:'Модель не проверена.'};
+    p.textContent=(labels[result?.status]||labels.unknown)+' '+(result?.reason||'Нет доступного результата.')+(result?' Найдено конфигураций: '+result.configurations+', завершённых переходов: '+result.transitions+', повторов: '+result.cycles+', терминальных проверок: '+result.terminals+'.':'');logicModel.append(p);
+    const limits=document.createElement('small');limits.textContent='Только конечная декларативная модель одного автомата; без исполнения программы и проверки реального завершения.';logicModel.append(limits);
+    const w=result?.counterexample;if(result?.status!=='counterexample'||!w?.replayed)return;
+    const reason=document.createElement('p');reason.textContent='Нарушение: '+w.error.property+' ('+w.error.kind+'). Состояние: '+w.final.mode;logicModel.append(reason);
+    const initial=document.createElement('p');initial.textContent='Начало: '+w.initial.mode+'; входы '+JSON.stringify(w.initial.input)+'; данные '+JSON.stringify(w.initial.data);logicModel.append(initial);
+    const list=document.createElement('ol');
+    for(const s of w.steps){
+      const li=document.createElement('li');li.textContent=s.before.mode+(s.edgeKey?' → '+s.after.mode:' · '+(s.terminal?'итог':'проверка внутри обработчика'))+' · #'+s.sourceId+'; данные '+JSON.stringify(s.after.data);
+      for(const z of s.steps){const part=document.createElement('small');part.textContent='#'+z.sourceId+(z.port?'.'+z.port+' = '+String(z.answer):' · set '+JSON.stringify(z.data));li.append(part);}
+      list.append(li);
+    }
+    logicModel.append(list);
+    const show=document.createElement('button');show.textContent='Показать контрпример на железной дороге';
+    show.onclick=()=>{
+      viewMode='railway';updateView();
+      if(railway.setWitness(w)){toggleLogic(false);railway.fit();}
+      else{const failure=document.createElement('p');failure.textContent='Не удалось однозначно сопоставить маршрут текущей схемы.';logicModel.append(failure);}
+    };
+    logicModel.append(show);
   }
   function toggleLogic(open){
     logicOpen=open;logicPanel.hidden=!open;logicButton.setAttribute('aria-pressed',String(open));logicKey=undefined;
@@ -136,10 +162,12 @@
   }
   const railZoomLabel=scale=>scale<.01?'<1%':Math.round(scale*100)+'%';
   const railway=createRailwayView({onNavigate:id=>setFocus([...focus,id]),onBack:()=>setFocus(focus.slice(0,-1)),onZoomChanged:scale=>{if(viewMode==='railway')byId('reset').textContent=railZoomLabel(scale);}});
+  let lastWitnessLocation;
   const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; updateExportButton(); };
   function updateView() {
     const json=viewMode==='json',rail=viewMode==='railway',diagramView=viewMode==='diagram';
     const loc=location();
+    if(lastWitnessLocation!==loc.key){railway.setWitness(null);lastWitnessLocation=loc.key;}
     byId('footer-help').textContent=rail?'Колесо — масштаб · перетаскивание — панорама · рельсы показывают связи, не симуляцию':json?'Исходный текст — только просмотр':'Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама';
     area.classList.toggle('not-visible',!diagramView);
     area.setAttribute('aria-hidden',String(!diagramView));
@@ -277,6 +305,7 @@
       while (pending) {
         const doc = pending; pending = undefined;
         if (doc.revision <= renderedRevision) continue;
+        railway.setWitness(null);
         renderedRevision = doc.revision;
         const wasDsl=dsl;dsl=Boolean(doc.dsl);document.body.dataset.sourceFormat=dsl?'dsl':'native';
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;

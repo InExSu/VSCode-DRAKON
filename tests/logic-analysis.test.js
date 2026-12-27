@@ -72,7 +72,7 @@ test('real hierarchy mode parser shape and source are unchanged; no executable r
  for(const name of ['order','fulfillment']){
   const src=fixture('hierarchy/'+name+'.dsl'),contract=JSON.parse(fixture('hierarchy/'+name+'.model.json'));
   const a=analyzeLogic(src,{dsl:true,contract});assert.equal(a.profile,'modes');assert.equal(a.entry,contract.initialMode);assert.equal(find(a,'unknown-guard').length,1);assert.equal(find(a,'contradiction').length,0);
-  assert.deepEqual(parse(src,'.dsl'),parse(fixture('hierarchy/'+name+'.drakon'),'.drakon'));
+  const semantic=g=>({...g,edges:g.edges.map(({sourceKey,...e})=>e)});assert.deepEqual(semantic(parse(src,'.dsl')),semantic(parse(fixture('hierarchy/'+name+'.drakon'),'.drakon')));
  }
 });
 

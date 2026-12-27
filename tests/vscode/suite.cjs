@@ -247,6 +247,26 @@ async function run(){
     assert.equal(await fs.readFile(logicFile,'utf8'),unknown);
     await ui.call('logicClose');await until(async()=>(await ui.call('logicReport')).hidden,'logic panel closed');
     console.log('DESKTOP OK actual DSL logic report, source line evidence, external refresh, no source writes');
+    const finiteSource=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/finite-order.dsl'),'utf8');
+    const finiteContract=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/finite-order.model.json'),'utf8');
+    const finiteFile=path.join(work,'finite-order.dsl'),finiteModel=path.join(work,'finite-order.model.json');
+    await fs.writeFile(finiteFile,finiteSource);await fs.writeFile(finiteModel,finiteContract);
+    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(finiteFile),'inexsu.drakonDslPreview');
+    await ui.call('findDsl','Проверка заказа');await ui.call('logic');
+    const modelResult=await until(async()=>{const r=await ui.call('modelReport');return r.state==='counterexample'&&r;},'real finite model checker');
+    assert.equal(modelResult.steps,2);assert.match(modelResult.text,/Завершённый заказ требует резерва/);
+    await ui.call('showWitness');const w=await until(async()=>{const w=await ui.call('witness');return !w.hidden&&w;},'real railway witness');
+    assert.equal(w.start,'NEW');assert.equal(w.end,'DONE');assert.deepEqual(w.edges.map(e=>e.slice(0,2)),[['NEW','RESERVE'],['RESERVE','DONE']]);
+    assert.ok(w.edges.every(e=>e[2]));
+    await ui.call('railPress','Оптимизировать');assert.deepEqual(await ui.call('witness'),w);
+    await ui.call('railPress','Змейка');assert.deepEqual(await ui.call('witness'),w);
+    const repaired=JSON.parse(finiteContract);repaired.rules['Установить резерв'].set.reserved=true;
+    await fs.writeFile(finiteModel+'.tmp',JSON.stringify(repaired));await fs.rename(finiteModel+'.tmp',finiteModel);
+    await until(async()=> (await ui.call('witness')).hidden,'external model change clears old witness');
+    await ui.call('logic');await until(async()=> (await ui.call('modelReport')).state==='complete','correct model completes exhaustive finite check');
+    assert.equal(await fs.readFile(finiteFile,'utf8'),finiteSource);assert.equal(await fs.readFile(finiteModel,'utf8'),JSON.stringify(repaired));
+    console.log('DESKTOP OK real sibling finite model, replayed witness on exact rails, optimize/Snake, model external change clears stale trace and repaired model completes');
+
 
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }

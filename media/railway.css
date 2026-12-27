@@ -45,3 +45,14 @@ body[data-diagram-theme="light"] #railway-panel .node.terminal rect{fill:#d7eadc
 #railway-columns-controls{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 #railway-columns-count{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums;font-weight:600}
 #railway-columns-auto[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:-2px}
+
+#railway-panel{--witness:#e5a3ff;--witness-start:#a8f48b;--witness-end:#ff9999}
+body[data-diagram-theme="light"] #railway-panel{--witness:#841caf;--witness-start:#287908;--witness-end:#c51d28}
+#railway-panel .edge.witness-track .track{stroke:var(--witness);stroke-width:6}
+#railway-panel .node.witness-node rect{stroke:var(--witness);stroke-width:3}
+#railway-panel .node.witness-start rect{stroke:var(--witness-start);stroke-width:5}
+#railway-panel .node.witness-end rect{stroke:var(--witness-end);stroke-width:5}
+#railway-panel .node.witness-start.witness-end rect{stroke-dasharray:8 3}
+#railway-witness{margin-top:12px;border-top:1px solid var(--rail);padding-top:10px;color:var(--ink)}
+#railway-witness[hidden]{display:none}
+#railway-witness p{font-size:12px}

@@ -80,6 +80,9 @@ async function execute(op,value){
       return requestId;
     }
     case 'logic':await frame.locator('#logic-analysis').click();return true;
+    case 'modelReport':return frame.locator('#logic-model').evaluate(el=>({state:el.dataset.state,text:el.textContent,steps:el.querySelectorAll('ol li').length}));
+    case 'showWitness':await frame.getByRole('button',{name:'Показать контрпример на железной дороге',exact:true}).press('Enter');return true;
+    case 'witness':return frame.locator('#railway-svg').evaluate(s=>({start:s.querySelector('.witness-start')?.dataset.id??null,end:s.querySelector('.witness-end')?.dataset.id??null,edges:[...s.querySelectorAll('.witness-track')].map(e=>[e.dataset.from,e.dataset.to,e.dataset.sourceKey]),hidden:document.querySelector('#railway-witness').hidden}));
     case 'logicClose':await frame.locator('#logic-close').click();return true;
     case 'logicReport':return frame.locator('#logic-panel').evaluate(el=>({hidden:el.hidden,state:el.dataset.state,title:el.querySelector('#logic-title').textContent,summary:el.querySelector('#logic-summary').textContent,codes:[...el.querySelectorAll('[data-code]')].map(n=>n.dataset.code),text:el.querySelector('#logic-findings').textContent}));
     case 'pngStatus':return frame.locator('#save-png').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#status').textContent}));

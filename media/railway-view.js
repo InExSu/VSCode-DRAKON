@@ -2,7 +2,7 @@
 // MIT renderer adapted to the common preview toolbar and location controller.
 window.createRailwayView=function({onNavigate,onBack,onZoomChanged}){
 const by=id=>document.getElementById('railway-'+id),svg=by('svg'),world=by('world'),ns='http://www.w3.org/2000/svg';
-let graph,scale=1,x=0,y=0,extent={w:1,h:1},drag=null,location=null,wrapped=false,optimized=false,autoView='fit',selected=null,lastWidth=0,resizeFrame=0,manualColumns=null,currentGeometry=null;
+let graph,scale=1,x=0,y=0,extent={w:1,h:1},drag=null,location=null,wrapped=false,optimized=false,autoView='fit',selected=null,lastWidth=0,resizeFrame=0,manualColumns=null,currentGeometry=null,witness=null;
 const {layout,route,optimize,polyline,W,H}=window.RailwayLayout;
 function element(tag,attrs={},label){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;}
 // Five deliberately distinct, font-independent pictograms. Every
@@ -56,7 +56,7 @@ function render(g,preserve=false){
  for(const [i,e] of g.edges.entries()){
   const a=p.get(e.from),b=p.get(e.to);if(!a||!b)continue;const group=element('g',{class:'edge','aria-label':e.from+' → '+e.to+' '+e.label});
   const {d,labelX,labelY}=route(a,b,i,geometry,wrapped);
-  group.dataset.kind='edge';group.dataset.id=String(i);group.dataset.semanticKey=JSON.stringify([e.from,e.to,e.label,e.steps]);group.dataset.from=e.from;group.dataset.to=e.to;
+  group.dataset.kind='edge';group.dataset.id=String(i);group.dataset.semanticKey=JSON.stringify([e.from,e.to,e.label,e.steps]);group.dataset.from=e.from;group.dataset.to=e.to;if(e.sourceKey)group.dataset.sourceKey=e.sourceKey;
   group.append(element('path',{d,class:'track'}),element('path',{d,class:'hit'}));
   if(e.label){const shown=e.label.includes(' — ')?e.label.split(' — ').at(-1):e.label;group.append(element('text',{x:labelX,y:labelY,'text-anchor':'middle'},shown.length>15?shown.slice(0,14)+'…':shown));}
   bind(group,()=>select(group,'Переход: '+(g.nodes.find(n=>n.id===e.from)?.label||e.from)+' → '+(g.nodes.find(n=>n.id===e.to)?.label||e.to),[e.label,...e.steps]));world.append(group);
@@ -66,6 +66,7 @@ function render(g,preserve=false){
  const notes=[...(g.entry.includes(n.id)?['START']:[]),n.kind.toUpperCase(),...(n.calls.length&&n.kind!=='call'?['CALL']:[])];
  group.append(element('text',{x:28,y:23},n.label.length>21?n.label.slice(0,20)+'…':n.label),element('text',{x:28,y:39,class:'kind'},notes.join(' · ')));
  bind(group,()=>{select(group,n.label,[...n.details,...n.calls.map(s=>'Вставка: '+s)]);for(const label of n.calls){const links=location?.calls?.filter(c=>c.label===label&&!c.error)||[];for(const link of links){const b=document.createElement('button');b.textContent='Открыть '+link.machine+' →'+(links.length>1?' · вставка '+link.id:'');b.onclick=()=>onNavigate(link.id);by('calls').append(b);}}});world.append(group);}
+ paintWitness();
  if(previous){const candidate=[...world.querySelectorAll('.node,.edge')].find(el=>el.dataset.kind===previous.kind&&(previous.kind==='edge'?el.dataset.semanticKey===previous.key:el.dataset.id===previous.id));if(candidate)candidate.dispatchEvent(new MouseEvent('click',{bubbles:true}));}
  if(!preserve){if(wrapped)fitWidth();else fit();}else if(autoView==='wrap')fitWidth();else if(autoView==='fit')fit();else update();
 }
@@ -90,8 +91,29 @@ svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClien
 svg.addEventListener('pointerdown',e=>{if(e.target.closest('.node,.edge'))return;autoView='manual';drag={px:e.clientX,py:e.clientY,x,y};svg.setPointerCapture(e.pointerId)});
 svg.addEventListener('pointermove',e=>{if(drag){x=drag.x+e.clientX-drag.px;y=drag.y+e.clientY-drag.py;update()}});
 for(const type of ['pointerup','pointercancel'])svg.addEventListener(type,()=>{drag=null});
+function paintWitness(){
+ for(const n of world.querySelectorAll('.witness-start,.witness-end,.witness-node,.witness-track'))n.classList.remove('witness-start','witness-end','witness-node','witness-track');
+ by('witness').hidden=true;
+ if(!witness||!graph)return;
+ const nodes=new Map([...world.querySelectorAll('.node')].map(n=>[n.dataset.id,n])),edges=new Map([...world.querySelectorAll('.edge[data-source-key]')].map(n=>[n.dataset.sourceKey,n]));
+ if(!nodes.has(witness.initial.mode)||!nodes.has(witness.final.mode))return;
+ for(const s of witness.steps){
+  if(!nodes.has(s.before.mode)||!nodes.has(s.after.mode))return;
+  if(s.edgeKey){const e=edges.get(s.edgeKey);if(!e||e.dataset.from!==s.before.mode||e.dataset.to!==s.after.mode)return;}
+ }
+ for(const s of witness.steps){
+  nodes.get(s.before.mode).classList.add('witness-node');nodes.get(s.after.mode).classList.add('witness-node');
+  if(s.edgeKey)edges.get(s.edgeKey).classList.add('witness-track');
+ }
+ nodes.get(witness.initial.mode).classList.add('witness-start');
+ nodes.get(witness.final.mode).classList.add('witness-end');
+ by('witness').hidden=false;by('witness-summary').textContent=(witness.initial.mode===witness.final.mode?'Красная пунктирная рамка: '+witness.final.mode+' (начало и нарушение).':'Зелёная рамка: '+witness.initial.mode+' (начало). Красная рамка: '+witness.final.mode+' (нарушение).')+' Фиолетовые рельсы: пройденный путь. Шаги и значения — в «Анализе логики».';
+}
+function setWitness(value){witness=value;paintWitness();return !by('witness').hidden;}
+by('witness-clear').onclick=()=>setWitness(null);
 function show(g,next,error){
  const same=location?.key===next?.key,unchanged=graph===g&&same;
+ if(!same||graph!==g)setWitness(null);
  location=next;
  by('error').hidden=!error;by('error').textContent=error||'';
  if(!g||error){graph=null;selected=null;world.replaceChildren();by('calls').replaceChildren();by('summary').textContent='';by('title').textContent='Железная дорога';by('back').hidden=!location?.hasParent;by('wrap').disabled=true;by('optimize').disabled=true;by('columns-controls').hidden=true;currentGeometry=null;return false;}
@@ -135,7 +157,7 @@ function exportCanvas(rasterScale){
  // external fonts, HTML rasterizer, or loosened CSP.
  function ink(el,p,strokeFirst=false){
   const s=getComputedStyle(el);ctx.fillStyle=s.fill==='none'?'transparent':s.fill;ctx.strokeStyle=s.stroke==='none'?'transparent':s.stroke;
-  ctx.lineWidth=parseFloat(s.strokeWidth)||1;ctx.lineCap=s.strokeLinecap;ctx.lineJoin=s.strokeLinejoin;
+  ctx.lineWidth=parseFloat(s.strokeWidth)||1;ctx.lineCap=s.strokeLinecap;ctx.lineJoin=s.strokeLinejoin;ctx.setLineDash(s.strokeDasharray==='none'?[]:s.strokeDasharray.split(/[,\s]+/).map(parseFloat).filter(Number.isFinite));
   const fill=()=>{if(s.fill!=='none')ctx.fill(p);},stroke=()=>{if(s.stroke!=='none')ctx.stroke(p);};
   if(strokeFirst){stroke();fill();}else{fill();stroke();}
  }
@@ -159,5 +181,5 @@ function exportCanvas(rasterScale){
  }
  return canvas;
 }
-return {show,zoom,fit,exportCanvas,reset:()=>zoom(1/scale),getScale:()=>scale,valid:()=>!!graph};
+return {show,zoom,fit,exportCanvas,setWitness,reset:()=>zoom(1/scale),getScale:()=>scale,valid:()=>!!graph};
 };

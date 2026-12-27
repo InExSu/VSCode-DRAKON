@@ -4,7 +4,7 @@ const {parse}=require('../src/railway-graph');
 const fixture=n=>fs.readFileSync(path.join(__dirname,'fixtures',/^(order|fulfillment|payment|stock)\./.test(n)?'hierarchy/'+n:n),'utf8');
 for(const name of ['order','fulfillment'])test('native/DSL state parity: '+name,()=>{
  const a=parse(fixture(name+'.drakon'),'.drakon'),b=parse(fixture(name+'.dsl'),'.dsl');
- assert.equal(a.profile,'modes');assert.deepEqual(a,b);
+ assert.equal(a.profile,'modes');const semantic=g=>({...g,edges:g.edges.map(({sourceKey,...e})=>e)});assert.deepEqual(semantic(a),semantic(b));for(const g of [a,b])assert.equal(new Set(g.edges.map(e=>e.sourceKey)).size,g.edges.length);
 });
 test('order has exactly five independently expected routes',()=>{
  const g=parse(fixture('order.dsl'),'.dsl');

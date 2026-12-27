@@ -55,7 +55,7 @@ test('DSL hierarchy uses the same bounded contract and exact child source; inval
  assert.equal(h.machines.fulfillment.sourceText,await fs.readFile(path.join(dir,'fulfillment.dsl'),'utf8'));
  assert.equal(h.machines.fulfillment.diagram,undefined);assert.deepEqual(h.machines.fulfillment.graph.entry,['NEW']);
  const nativeFile=path.join(dir,'order.drakon'),native=await fs.readFile(nativeFile,'utf8'),nh=await resolveHierarchy(nativeFile,parseDiagram(native),()=>undefined,native);
- assert.deepEqual(nh.machines.fulfillment.graph,h.machines.fulfillment.graph);
+ const semantic=g=>({...g,edges:g.edges.map(({sourceKey,...e})=>e)});assert.deepEqual(semantic(nh.machines.fulfillment.graph),semantic(h.machines.fulfillment.graph));
  assert.equal(nh.machines.fulfillment.sourceText,await fs.readFile(path.join(dir,'fulfillment.drakon'),'utf8'));
  await fs.unlink(path.join(dir,'stock.dsl'));await fs.symlink(path.join(fixture,'stock.dsl'),path.join(dir,'stock.dsl'));
  const h2=await resolveHierarchy(root,undefined,()=>undefined,text,parse(text,'.dsl'));
@@ -69,4 +69,14 @@ test('validated sibling model contract stays in host and identifies selected chi
  assert.ok(!Object.hasOwn(JSON.parse(JSON.stringify(entry)),'logicContract'),'contract is not marshalled into the webview');
  const r=require('../src/logic-analysis').analyzeLogic(entry.sourceText,{contract:entry.logicContract});
  assert.equal(r.profile,'modes');assert.equal(r.entry,'NEW');assert.equal(r.nodeCount,5);
+});
+
+test('standalone sibling model is bounded, exact and never follows a symlink',async t=>{
+ const {dir}=await setup(t),{readStandaloneModel}=require('../src/hierarchy');
+ const model=JSON.parse(await fs.readFile(path.join(__dirname,'fixtures/finite-order.model.json'),'utf8'));
+ const root=path.join(dir,'finite-order.dsl'),manifest=path.join(dir,'finite-order.model.json');
+ await fs.writeFile(manifest,JSON.stringify(model));assert.deepEqual(await readStandaloneModel(root),model);
+ const dirty={...model,initialMode:'OTHER'};assert.deepEqual(await readStandaloneModel(root,p=>p===manifest?JSON.stringify(dirty):undefined),dirty);
+ await fs.unlink(manifest);assert.equal(await readStandaloneModel(root),undefined);
+ await fs.symlink(path.join(dir,'order.model.json'),manifest);await assert.rejects(()=>readStandaloneModel(root));
 });
