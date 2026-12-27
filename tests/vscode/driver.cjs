@@ -40,7 +40,7 @@ async function execute(op,value){
         await sleep(100);
       }throw Error('Timeout: actual Petri editor '+value);
     }
-    case 'petriState':return frame.locator('#petri-status').evaluate(s=>({state:s.dataset.state,steps:Number(s.dataset.steps),marking:document.querySelector('#petri-marking').textContent,source:document.querySelector('#petri-source').textContent}));
+    case 'petriState':return frame.locator('#petri-status').evaluate(s=>({state:s.dataset.state,steps:Number(s.dataset.steps),running:document.querySelector('#petri-play').getAttribute('aria-pressed'),playDisabled:document.querySelector('#petri-play').disabled,stepDisabled:document.querySelector('#petri-step').disabled,selected:document.querySelector('#petri-choice').value,visibility:document.visibilityState,marking:document.querySelector('#petri-marking').textContent,source:document.querySelector('#petri-source').textContent}));
     case 'petriSelect':await frame.locator('#petri-choice').selectOption(value);return true;
     case 'petriStep':await frame.locator('#petri-step').click();return true;
     case 'petriPlay':await frame.locator('#petri-play').click();return true;

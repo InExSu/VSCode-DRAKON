@@ -274,7 +274,8 @@ async function run(){
     await ui.call('petriSelect','pay_b:1');await ui.call('petriStep');
     const afterPetri=await until(async()=>{const s=await ui.call('petriState');return s.steps===1&&s;},'actual selected transition');
     assert.match(afterPetri.marking,/Оплачено \(1\/2\)Order: B ×1/);
-    await ui.call('petriPlay');await until(async()=> (await ui.call('petriState')).state==='completed','automatic exact final marking');
+    await ui.call('petriPlay');
+    try{await until(async()=> (await ui.call('petriState')).state==='completed','automatic exact final marking');}catch(e){console.error('Petri diagnostic',JSON.stringify(await ui.call('petriState')));throw e;}
     const completedPetri=await ui.call('petriState');assert.equal(completedPetri.steps,6);assert.match(completedPetri.marking,/Заказы готовы \(2\/2\)Order: A ×1Order: B ×1/);
     assert.equal(completedPetri.source,petriSource);assert.equal(await fs.readFile(petriPath,'utf8'),petriSource);
     const changedPetri=petriSource.replace('Два заказа: склад и оплата','Обновлённая сеть');

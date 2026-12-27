@@ -57,7 +57,12 @@ async function checkPetri(browser,checked){
   await page.evaluate(()=>{const b=document.querySelector('#petri-play');b.click();b.click();});
   await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='1'&&!document.querySelector('#petri-step').disabled);
   assert.equal(await play.textContent(),'Пуск');assert.match(await page.locator('[data-place="reserved"]').textContent(),/Order: A ×1/);
+  // Electron can suspend paint frames for an occluded webview. Playback
+  // must still terminate without relying on decorative requestAnimationFrame.
+  await page.evaluate(()=>{window.savedPetriRAF=window.requestAnimationFrame;window.requestAnimationFrame=()=>0;});
   await play.click();await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='completed');
+  await page.waitForFunction(()=>!document.querySelectorAll('.moving-token').length);
+  await page.evaluate(()=>{window.requestAnimationFrame=window.savedPetriRAF;});
   assert.equal(await page.locator('#petri-status').getAttribute('data-steps'),'6');assert.match(await page.locator('[data-place="done"]').textContent(),/Order: A ×1.*Order: B ×1/);
   assert.equal(await page.locator('#petri-source').textContent(),source);assert.ok(await step.isDisabled());
   await send(2,source);await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='0');

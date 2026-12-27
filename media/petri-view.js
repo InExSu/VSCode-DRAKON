@@ -2,13 +2,13 @@
 (function(){
  const api=acquireVsCodeApi(),$=id=>document.getElementById('petri-'+id),svg=$('map');
  const ns='http://www.w3.org/2000/svg',palette=['#85d9f5','#fbc77e','#aee597','#e0adf4','#f3abc2','#f0e887','#8ce0c9','#b3bdf8'];
- let revision=-1,net=null,mark=null,selected=null,history=[],running=false,animating=false,timer=null,frame=null,last=null;
+ let revision=-1,net=null,mark=null,selected=null,history=[],running=false,animating=false,timer=null,animationTimer=null,frame=null,last=null;
  const svgEl=(tag,attrs={},label)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;};
  const html=(tag,label,cls)=>{const e=document.createElement(tag);if(label!==undefined)e.textContent=label;if(cls)e.className=cls;return e;};
  const labelFor=c=>net.transitions.find(t=>t.id===c.transition).label+' · '+Object.entries(c.values).map(([k,v])=>k+'='+JSON.stringify(v)).join(', ');
  const valueText=v=>typeof v==='string'?v:JSON.stringify(v);
  function swatch(color,value){const ci=net.colors.findIndex(c=>c.id===color),vi=net.colors[ci].values.findIndex(v=>Object.is(v,value)||v===value);return palette[(ci*3+vi)%palette.length];}
- function cancel(){running=false;animating=false;clearTimeout(timer);cancelAnimationFrame(frame);timer=null;frame=null;}
+ function cancel(){running=false;animating=false;clearTimeout(timer);clearTimeout(animationTimer);cancelAnimationFrame(frame);timer=null;animationTimer=null;frame=null;}
  function reset(){cancel();mark=net.initial();history=[];last=null;selected=null;render();}
  function controls(){
   const available=net?net.choices(mark).filter(c=>c.enabled).length:0,exhausted=history.length>=PetriModel.limits.steps;
@@ -99,10 +99,16 @@
   const start=performance.now(),duration=400;
   function tick(now){
    const f=Math.min(1,(now-start)/duration);for(const m of moving){const p=m.path.getPointAtLength(m.len*f);m.circle.setAttribute('transform','translate('+p.x+' '+p.y+')');}
-   if(f<1){frame=requestAnimationFrame(tick);return;}
-   moving.forEach(m=>m.circle.remove());frame=null;animating=false;controls();
+   if(f<1)frame=requestAnimationFrame(tick);
+  }
+  // Rendering is decorative. Electron may suspend animation frames in an
+  // occluded view; never let that suspend the finite model or the controls.
+  frame=requestAnimationFrame(tick);
+  animationTimer=setTimeout(()=>{
+   animationTimer=null;cancelAnimationFrame(frame);frame=null;
+   moving.forEach(m=>m.circle.remove());animating=false;controls();
    if(running)timer=setTimeout(()=>{timer=null;perform();},180);
-  }frame=requestAnimationFrame(tick);
+  },duration);
  }
  function perform(){
   if(!net||animating||history.length>=PetriModel.limits.steps||!selected){running=false;controls();return;}
