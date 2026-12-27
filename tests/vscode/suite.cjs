@@ -189,8 +189,8 @@ async function run(){
     assert.equal(await ui.call('source'),await fs.readFile(path.join(hierarchyDir,'fulfillment.dsl'),'utf8'));assert.equal(await fs.readFile(file,'utf8'),dsl);
     const long=path.join(work,'long-route.dsl'),longSource=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/long-route.dsl'),'utf8');await fs.writeFile(long,longSource);
     await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(long),'inexsu.drakonRailwayPetriModelChecker.dslPreview');await ui.call('findDsl','Обработка партии заказов');
-    const longEdges=await ui.call('railEdges');assert.ok(longEdges.length>30);
-    await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'DSL Snake');
+    const longEdges=await ui.call('railEdges');assert.ok(longEdges.length>30);assert.deepEqual(await ui.call('railArrowIds'),[]);
+    await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'DSL Snake');assert.deepEqual(await ui.call('railArrowIds'),[]);
     await ui.call('railPress','Выпрямить');assert.deepEqual(await ui.call('railEdges'),longEdges);assert.equal(await fs.readFile(long,'utf8'),longSource);
     console.log('DESKTOP OK optional DSL, exact text, native unavailable message, child hierarchy, long Snake and restoration');
     const neutral=path.join(work,'snake-branches.drakon'),neutralSource=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/snake-branches.drakon'),'utf8');
@@ -215,11 +215,12 @@ async function run(){
       return bytes;
     }
     const nativeRequest=await ui.call('savePng',pngNative);await waitPng(nativeRequest,'saved','native PNG receipt after real write');await assertPng(pngNative);
-    await ui.call('railway');await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'neutral Snake');
+    await ui.call('railway');const marked=await ui.call('railArrowIds');assert.equal(marked.length,6);await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'neutral Snake');assert.deepEqual(await ui.call('railArrowIds'),marked);
+    await ui.call('railPress','Оптимизировать');assert.deepEqual(await ui.call('railArrowIds'),marked);await ui.call('railPress','Исходный вид');assert.deepEqual(await ui.call('railArrowIds'),marked);
     const snakeRequest=await ui.call('savePng',pngRail);assert.ok(snakeRequest>nativeRequest);
     await waitPng(snakeRequest,'saved','Snake PNG receipt after real write');await assertPng(pngRail);
     assert.equal(await fs.readFile(neutral,'utf8'),neutralSource,'PNG exports never modify source');
-    console.log('DESKTOP OK actual Native and Snake PNG Save dialogs, cancellation and source unchanged');
+    console.log('DESKTOP OK actual Native and Snake PNG Save dialogs, selective direction marks and optimization, cancellation and source unchanged');
     const originalEdges=(await ui.call('railEdges')).map(e=>e.slice(0,3));
     await ui.call('railPress','Авто');let c=await ui.call('railColumns');
     assert.ok(c.max>=4&&c.mode==='auto');

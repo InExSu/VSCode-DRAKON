@@ -285,7 +285,7 @@ async function run(){
     await page.locator('#focus-parent').click();
     assert.equal(await page.locator('#source-text').textContent(),hierarchySource);
     assert.ok(await page.locator('#hierarchy').isHidden());
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
 
     await show('normal-after-hierarchy',fixture('Dispatch'));
 
@@ -332,7 +332,7 @@ async function run(){
     await send({type:'document',revision:++rev,diagram:parseDiagram(jsonRevision),sourceText:jsonRevision});
     await page.waitForFunction(expected=>document.getElementById('source-text').textContent===expected,jsonRevision);
     assert.ok(await page.locator('#source-text').isVisible());
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     await page.waitForFunction(()=>document.getElementById('title').textContent==='JSON обновлён');
     assert.ok(await page.locator('#source-text').isHidden());
     assert.ok(!await page.getByRole('button',{name:'Увеличить'}).isDisabled());
@@ -350,7 +350,7 @@ async function run(){
     await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.equal(await page.locator('#source-text').textContent(),'{broken');
     assert.ok(await page.locator('#message').isHidden());
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     assert.ok(await page.locator('#message').isVisible());
     checked('Readable error instead of stale canvas; invalid JSON inspectable');
     await show('error-recovery',fixture('minimal'));
@@ -368,7 +368,7 @@ async function run(){
     await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.equal(await page.locator('#source-text').textContent(),JSON.stringify(attack));
     assert.equal(await page.locator('#source-text img').count(),0);
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('a').count(),0);
     assert.equal(await page.evaluate(()=>window.pwned),undefined);
     assert.deepEqual(unexpected,[]);
@@ -385,7 +385,7 @@ async function run(){
     assert.ok(await page.getByRole('button',{name:'Исходник',exact:true}).isVisible());
     await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.ok(await page.locator('#source-text').isVisible());
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     checked('Narrow split editor keeps view controls usable');
     // Medium editor widths previously let the title's span overlap the mode
     // buttons. Physical clicks (not forced) exercise each control with a long title.
@@ -394,7 +394,7 @@ async function run(){
     await send({type:'document',revision:++rev,diagram:parseDiagram(longTitle),sourceText:longTitle});
     await page.waitForFunction(()=>document.querySelector('#title').textContent.startsWith('Длинное название схемы'));
     await page.getByRole('button',{name:'Исходник',exact:true}).click();
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     assert.ok(await page.locator('#source-text').isHidden());
     checked('Medium width toolbar title does not intercept physical mode clicks');
 
@@ -425,7 +425,7 @@ async function run(){
     await page.getByRole('button',{name:'Исходный вид',exact:true}).click();assert.deepEqual(await routes(),edges);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),fullHierarchy.machines.fulfillment.sourceText);
     if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-source.png'});
-    await page.getByRole('button',{name:'Схема',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===1);
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===1);
     assert.equal(await page.locator('#location').textContent(),'order / fulfillment');
     if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-scheme.png'});
     await page.getByRole('button',{name:'Железная дорога',exact:true}).click();assert.deepEqual(await routes(),edges);
@@ -438,7 +438,7 @@ async function run(){
     await send({...fullDoc,hierarchy:updated,revision:++rev});await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('Оплата обновлена'));
     assert.equal(await page.locator('#reset').textContent(),zoomBefore);assert.equal(await page.locator('#railway-world').getAttribute('transform'),transformBefore);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),updated.machines.payment.sourceText);
-    await page.getByRole('button',{name:'Схема',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===2);assert.match(await page.locator('#location').textContent(),/payment/);
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===2);assert.match(await page.locator('#location').textContent(),/payment/);
     // A schema generator may renumber insertion IDs without changing the
     // call contract. Rebind the semantic location instead of losing the child.
     const renumber=JSON.parse(fullSource),oldId=Object.keys(updated.machines.order.calls)[0],newId='renumbered-insertion';
@@ -451,7 +451,7 @@ async function run(){
     await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===2&&document.querySelector('#location').textContent==='order / fulfillment / payment');
     await page.getByRole('button',{name:'Исходник',exact:true}).click();
     assert.equal(await page.locator('#source-text').textContent(),updated.machines.payment.sourceText);
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     checked('Unified native canvas, optimized railway, exact child source and child external update preserve hierarchy location');
     // Repeated native insertion labels are distinct IDs, not guessed links.
     const repeated=JSON.parse(fullSource),firstId=Object.keys(fullHierarchy.machines.order.calls)[0],secondId='repeat-call';
@@ -465,7 +465,7 @@ async function run(){
     await page.getByRole('button',{name:'CHECKING',exact:true}).press('Enter');
     assert.equal(await page.locator('#railway-calls button').count(),2);
     await page.getByRole('button',{name:'Открыть fulfillment → · вставка repeat-call',exact:true}).click();
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-path="order/repeat-call"] .hierarchy-disclosure')?.getAttribute('aria-expanded')==='true');
     checked('Repeated native insertion labels offer explicit IDs and round-trip to the chosen disclosure');
     // DSL is not silently converted into an unrelated native file.
@@ -473,7 +473,7 @@ async function run(){
     const dslHierarchy=await resolveHierarchy(dslFile,undefined,()=>undefined,dslSource,dslGraph);
     await send({type:'document',revision:++rev,dsl:true,sourceText:dslSource,graph:dslGraph,hierarchy:dslHierarchy});
     await page.waitForFunction(()=>document.querySelector('#railway-view').getAttribute('aria-pressed')==='true'&&document.querySelectorAll('#railway-world .node').length===6);
-    await page.getByRole('button',{name:'Схема',exact:true}).click();assert.match(await page.locator('#message').textContent(),/геометрия недоступна/);assert.equal(await page.locator('#area canvas').count(),0);
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();assert.match(await page.locator('#message').textContent(),/геометрия недоступна/);assert.equal(await page.locator('#area canvas').count(),0);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),dslSource);
     await page.getByRole('button',{name:'Железная дорога',exact:true}).click();await page.getByRole('button',{name:'CHECKING',exact:true}).click();await page.getByRole('button',{name:'Открыть fulfillment →',exact:true}).click();
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),dslHierarchy.machines.fulfillment.sourceText);
@@ -481,9 +481,9 @@ async function run(){
     const long=fs.readFileSync(path.join(__dirname,'fixtures/long-route.dsl'),'utf8'),longGraph=parseRailway(long,'.dsl');
     await send({type:'document',revision:++rev,dsl:true,sourceText:long,graph:longGraph});await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
     await page.waitForFunction(n=>document.querySelectorAll('#railway-world .node').length===n,longGraph.nodes.length);
-    const straight=await routes();
+    const straight=await routes();assert.equal(await page.locator('#railway-world .track-arrow').count(),0);
     await page.getByRole('button',{name:'Змейка',exact:true}).click();await page.waitForFunction(()=>+document.querySelector('#railway-svg').dataset.bands>1);
-    const bands=+(await page.locator('#railway-svg').getAttribute('data-bands'));
+    const bands=+(await page.locator('#railway-svg').getAttribute('data-bands'));assert.equal(await page.locator('#railway-world .track-arrow').count(),0);
     await page.setViewportSize({width:620,height:800});await page.waitForFunction(n=>+document.querySelector('#railway-svg').dataset.bands>n,bands);
     assert.deepEqual((await routes()).map(e=>e.slice(0,3)),straight.map(e=>e.slice(0,3)));
     await page.getByRole('button',{name:'Выпрямить',exact:true}).click();assert.deepEqual(await routes(),straight);
@@ -508,7 +508,7 @@ async function run(){
     const neutral=fixture('snake-branches'),neutralGraph=parseRailway(neutral,'.drakon'),neutralDiagram=parseDiagram(neutral);
     await page.setViewportSize({width:1240,height:900});
     await send({type:'document',revision:++rev,diagram:neutralDiagram,sourceText:neutral,graph:neutralGraph});
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     const save=page.getByRole('button',{name:'Сохранить PNG',exact:true});
     await page.waitForFunction(()=>!document.querySelector('#save-png').disabled&&document.querySelector('#title').textContent==='Маршрут обработки');
     await page.locator('#theme').selectOption('light');
@@ -556,11 +556,26 @@ async function run(){
     if(await page.locator('#railway-wrap').textContent()==='Змейка')await page.locator('#railway-wrap').click();
     await page.waitForFunction(()=>+document.querySelector('#railway-svg').dataset.bands>1);
     const bounds=await page.locator('#railway-world').evaluate(el=>{const b=el.getBBox();return [Math.ceil(b.width+48),Math.ceil(b.height+48)]});
+    const arrows=()=>page.locator('#railway-world .edge').evaluateAll(es=>es.filter(e=>e.querySelector('.track-arrow')).map(e=>e.dataset.id));
+    const marked=await arrows();assert.equal(marked.length,6);
+    const checkArrowColour=()=>page.locator('#railway-world .track-arrow').evaluateAll(es=>es.every(a=>getComputedStyle(a).stroke===getComputedStyle(a.parentElement.querySelector('.track')).stroke));
+    assert.ok(await checkArrowColour());
+    const arrowEdge=page.locator('#railway-world .edge:has(.track-arrow)').first();
+    await arrowEdge.press('Enter');assert.ok(await arrowEdge.evaluate(e=>e.classList.contains('selected')&&getComputedStyle(e.querySelector('.track')).stroke===getComputedStyle(e.querySelector('.track-arrow')).stroke));
+    await page.locator('#railway-world .node').first().press('Enter');
+    await page.locator('#railway-optimize').click();assert.deepEqual(await arrows(),marked);
+    await page.locator('#railway-optimize').click();assert.deepEqual(await arrows(),marked);
     const rail=await exportPng('railway');assert.ok(rail.info.w>=bounds[0]-16&&rail.info.h>=bounds[1]-16,'entire SVG world fits in PNG');assert.ok(rail.info.h>900);
     assert.deepEqual(rail.info.background,[234,241,239,255]);
+    // Remove only the presentation chevrons in the test DOM. Export from
+    // the unchanged graph with identical routes and compare actual pixels.
+    await page.evaluate(()=>{window.testArrows=[...document.querySelectorAll('#railway-world .track-arrow')].map(el=>({el,parent:el.parentElement,next:el.nextSibling}));for(const {el} of testArrows)el.remove();});
+    const noArrows=await exportPng('railway');assert.notDeepEqual(noArrows.bytes,rail.bytes);assert.equal(noArrows.info.w,rail.info.w);assert.equal(noArrows.info.h,rail.info.h);
+    await page.evaluate(()=>{for(const {el,parent,next} of testArrows)parent.insertBefore(el,next);delete window.testArrows;});
+    assert.ok((await exportPng('railway')).bytes.equals(rail.bytes));
     await page.locator('#plus').click();const zoomed=await exportPng('railway');assert.ok(zoomed.bytes.equals(rail.bytes),'same full map bytes at another zoom '+JSON.stringify([rail.info,zoomed.info]));
-    await page.locator('#theme').selectOption('dark');const darkPng=await exportPng('railway');assert.deepEqual(darkPng.info.background,[14,26,33,255]);assert.notDeepEqual(darkPng.bytes,rail.bytes);
-    await page.locator('#railway-wrap').click();const unwrapped=await exportPng('railway');assert.ok(unwrapped.info.w>rail.info.w&&unwrapped.info.h<rail.info.h);
+    await page.locator('#theme').selectOption('dark');assert.ok(await checkArrowColour());const darkPng=await exportPng('railway');assert.deepEqual(darkPng.info.background,[14,26,33,255]);assert.notDeepEqual(darkPng.bytes,rail.bytes);
+    await page.locator('#railway-wrap').click();assert.deepEqual(await arrows(),marked);const unwrapped=await exportPng('railway');assert.ok(unwrapped.info.w>rail.info.w&&unwrapped.info.h<rail.info.h);
     if(process.env.PNG_SAMPLE_DIR){fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'diagram.png'),native.bytes);fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'snake-after.png'),rail.bytes);}
     checked('Full native and Snake PNG bytes decode, preserve theme and geometry independently of zoom; Source is disabled');
     // A native child export must show that child, not the root canvas or
@@ -569,7 +584,7 @@ async function run(){
     await page.waitForFunction(()=>document.querySelector('#railway-title').textContent==='order · Управление заказом');
     await page.getByRole('button',{name:'CHECKING',exact:true}).click();
     await page.getByRole('button',{name:'Открыть fulfillment →',exact:true}).click();
-    await page.getByRole('button',{name:'Схема',exact:true}).click();
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     await page.waitForFunction(()=>!document.querySelector('#save-png').disabled&&document.querySelector('#location').textContent==='order / fulfillment');
     await page.evaluate(()=>window.exportedTexts=[]);
     await exportPng('diagram');
@@ -593,7 +608,8 @@ async function run(){
     assert.deepEqual(Object.keys(shapes).sort(),['call','station','step','switch','terminal']);
     assert.equal(new Set(Object.values(shapes).map(a=>a.join('|'))).size,5);
     assert.equal(await page.locator('#railway-world .node circle').count(),0);
-    assert.equal(await page.locator('#railway-legend svg').count(),5);
+    assert.equal(await page.locator('#railway-legend svg:has(.railway-icon)').count(),5);
+    assert.equal(await page.locator('#railway-legend svg:has(.track-arrow)').count(),1);
     await page.evaluate(()=>window.rasterPaths=[]);const iconPng=await exportPng('railway');
     const drawn=await page.evaluate(()=>window.rasterPaths);
     for(const d of Object.values(shapes).flat())assert.ok(drawn.includes(d),'same SVG icon Path2D in PNG');

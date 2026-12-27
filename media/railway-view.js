@@ -3,7 +3,7 @@
 window.createRailwayView=function({onNavigate,onBack,onZoomChanged}){
 const by=id=>document.getElementById('railway-'+id),svg=by('svg'),world=by('world'),ns='http://www.w3.org/2000/svg';
 let graph,scale=1,x=0,y=0,extent={w:1,h:1},drag=null,location=null,wrapped=false,optimized=false,autoView='fit',selected=null,lastWidth=0,resizeFrame=0,manualColumns=null,currentGeometry=null,witness=null;
-const {layout,route,optimize,polyline,W,H}=window.RailwayLayout;
+const {layout,route,optimize,polyline,needsArrow,arrowPath,W,H}=window.RailwayLayout;
 function element(tag,attrs={},label){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;}
 // Five deliberately distinct, font-independent pictograms. Every
 // silhouette is made of local SVG paths so the PNG rasterizer paints the
@@ -23,6 +23,8 @@ for(const [kind,label] of [['station','Станция'],['switch','Стрелк�
  const item=document.createElement('span'),icon=element('svg',{viewBox:'0 12 28 28',width:18,height:18,'aria-hidden':'true'});
  symbol(icon,kind);item.append(icon,document.createTextNode(label));by('legend').append(item);
 }
+const directionLegend=document.createElement('span'),directionIcon=element('svg',{viewBox:'0 0 24 18',width:24,height:18,'aria-hidden':'true'});
+directionIcon.append(element('path',{d:'M1 9 H20 M12 4 L20 9 L12 14',class:'track-arrow'}));directionLegend.append(directionIcon,document.createTextNode('Направление обратного / неясного перехода'));by('legend').append(directionLegend);
 function update(){world.setAttribute('transform','translate('+x+' '+y+') scale('+scale+')');onZoomChanged(scale);}
 function fit(){autoView='fit';const r=svg.getBoundingClientRect();scale=Math.max(.08,Math.min(1,Math.min((r.width-30)/extent.w,(r.height-30)/extent.h)));x=(r.width-extent.w*scale)/2;y=(r.height-extent.h*scale)/2;update();}
 function fitWidth(){
@@ -58,6 +60,7 @@ function render(g,preserve=false){
   const {d,labelX,labelY}=route(a,b,i,geometry,wrapped);
   group.dataset.kind='edge';group.dataset.id=String(i);group.dataset.semanticKey=JSON.stringify([e.from,e.to,e.label,e.steps]);group.dataset.from=e.from;group.dataset.to=e.to;if(e.sourceKey)group.dataset.sourceKey=e.sourceKey;
   group.append(element('path',{d,class:'track'}),element('path',{d,class:'hit'}));
+  if(needsArrow(e,geometry)){const arrow=arrowPath(d);if(arrow)group.append(element('path',{d:arrow,class:'track-arrow','aria-hidden':'true'}));}
   if(e.label){const shown=e.label.includes(' — ')?e.label.split(' — ').at(-1):e.label;group.append(element('text',{x:labelX,y:labelY,'text-anchor':'middle'},shown.length>15?shown.slice(0,14)+'…':shown));}
   bind(group,()=>select(group,'Переход: '+(g.nodes.find(n=>n.id===e.from)?.label||e.from)+' → '+(g.nodes.find(n=>n.id===e.to)?.label||e.to),[e.label,...e.steps]));world.append(group);
  }

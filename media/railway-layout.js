@@ -14,6 +14,9 @@
   if(!rank.size&&graph.nodes.length)rank.set(graph.nodes[0].id,0);
   const q=[...rank.keys()];
   for(let i=0;i<q.length;i++){const id=q[i];for(const to of out.get(id)||[])if(!rank.has(to)){rank.set(to,rank.get(id)+1);q.push(to);}}
+  // Only ranks from declared entries carry direction semantics. Fallback
+  // and disconnected positions are layout aids, not inferred control flow.
+  const declaredRanks=graph.entry.length?new Map(rank):new Map();
   let maxRank=Math.max(0,...rank.values());
   for(const node of graph.nodes){if(!rank.has(node.id))rank.set(node.id,++maxRank);const col=rank.get(node.id),r=rows.get(col)||0;rows.set(col,r+1);row.set(node.id,r);}
   const maxColumns=maxRank+1;
@@ -73,7 +76,7 @@
    if(shift){for(const p of positions.values())p.x+=shift;left+=shift;right+=shift;}
    extent.w=Math.max(390,right+margins.get(1));
   }
-  return {positions,extent,columns,maxColumns,bands,left,right,wrapOffsets,uniqueEdges};
+  return {positions,extent,columns,maxColumns,bands,left,right,wrapOffsets,uniqueEdges,declaredRanks};
  }
  function route(a,b,index,geometry,wrapped){
   if(!a||!b)return null;
@@ -116,13 +119,33 @@
   const dir=a.dir,gutterOffset=geometry.wrapOffsets.get(index)??24,gx=dir===1?geometry.right+gutterOffset:geometry.left-gutterOffset;
   return {d:'M'+sx+' '+sy+' V'+startY+' H'+gx+' V'+endY+' H'+ex+' V'+ty,labelX:gx,labelY:(startY+endY)/2-6};
  }
+ // Only non-increasing BFS ranks need a direction cue. Same-rank links
+ // are ambiguous under row reordering, including self loops. The natural
+ // progression along the Snake (even its reversed rows) stays unmarked.
+ // No semantic rank for disconnected or unspecified-entry nodes.
+ function needsArrow(edge,geometry){
+  const a=geometry.declaredRanks.get(edge.from),b=geometry.declaredRanks.get(edge.to);
+  return a!==undefined&&b!==undefined&&b<=a;
+ }
+ // Open chevron wholly inside the final straight segment, with a gap to
+ // the target card. This geometry is shared by screen and PNG rendering.
+ function arrowPath(d){
+  const points=polyline(d),end=points.at(-1),previous=points.at(-2);
+  if(!previous||!end)return null;
+  const dx=end[0]-previous[0],dy=end[1]-previous[1],length=Math.hypot(dx,dy);
+  if(length<14)return null;
+  const ux=dx/length,uy=dy/length,tip=[end[0]-ux*5,end[1]-uy*5],base=[tip[0]-ux*9,tip[1]-uy*9];
+  const p=[base[0]-uy*5,base[1]+ux*5],q=[base[0]+uy*5,base[1]-ux*5];
+  const fmt=v=>v.map(n=>Number(n.toFixed(3))).join(' ');
+  return 'M'+fmt(p)+' L'+fmt(tip)+' L'+fmt(q);
+ }
  // Compute geometry of the actual SVG paths. Cubic segments are flattened
  // deterministically to <=0.25 world px; no graph-only crossing proxy.
  const EPS=1e-7;
  const cross=(a,b)=>a[0]*b[1]-a[1]*b[0],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
  const dist=(a,b)=>Math.hypot(...sub(a,b)),mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
  function polyline(d){
-  const t=d.match(/[MCHV]|-?\d+(?:\.\d+)?/g),p=[];let x=0,y=0;
+  const t=d.match(/[MLCHV]|-?\d+(?:\.\d+)?/g),p=[];let x=0,y=0;
   function cubic(a,b,c,d,depth){
    const ab=mid(a,b),bc=mid(b,c),cd=mid(c,d),abc=mid(ab,bc),bcd=mid(bc,cd),center=mid(abc,bcd);
    const chord=sub(d,a),len=dist(a,d);
@@ -130,7 +153,7 @@
    if(depth>=12||flat){p.push(d);return;}
    cubic(a,ab,abc,center,depth+1);cubic(center,bcd,cd,d,depth+1);
   }
-  for(let i=0;i<t.length;){const cmd=t[i++];if(cmd==='M'){x=+t[i++];y=+t[i++];p.push([x,y]);}else if(cmd==='H'){x=+t[i++];p.push([x,y]);}else if(cmd==='V'){y=+t[i++];p.push([x,y]);}else if(cmd==='C'){const b=[+t[i++],+t[i++]],c=[+t[i++],+t[i++]],d=[+t[i++],+t[i++]];cubic([x,y],b,c,d,0);[x,y]=d;}}
+  for(let i=0;i<t.length;){const cmd=t[i++];if(cmd==='M'||cmd==='L'){x=+t[i++];y=+t[i++];p.push([x,y]);}else if(cmd==='H'){x=+t[i++];p.push([x,y]);}else if(cmd==='V'){y=+t[i++];p.push([x,y]);}else if(cmd==='C'){const b=[+t[i++],+t[i++]],c=[+t[i++],+t[i++]],d=[+t[i++],+t[i++]];cubic([x,y],b,c,d,0);[x,y]=d;}}
   return p.filter((v,i)=>!i||dist(v,p[i-1])>EPS);
  }
  const box=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
@@ -217,5 +240,5 @@
   for(const rank of [...groups.keys()].sort((a,b)=>a-b)){for(let i=0;i<groups.get(rank).length-1&&budget>0;i++){const order=clone(bestOrder),ids=order.get(rank);[ids[i],ids[i+1]]=[ids[i+1],ids[i]];attempt(order);}}
   return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
  }
- return {layout,route,measure,optimize,polyline,W,H,PX,PY,LANE_GAP};
+ return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,W,H,PX,PY,LANE_GAP};
 });
