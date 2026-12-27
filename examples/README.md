@@ -1,5 +1,7 @@
 # Учебные примеры / Learning examples
 
+Расширение / Extension: **DRAKON Railway, Petri & Model Checker** (`InExSu.vscode-drakon-railway-petri-model-checker`). Старое расширение нужно отключить или удалить; названия редакторов ниже сохранены. / Disable or uninstall the legacy extension; the editor labels below remain unchanged.
+
 Скачайте каталог целиком, откройте файл в VS Code через **Reopen Editor With… → DRAKON Preview**. Для отдельного файла .petri.json выберите **DRAKON Preview — Сеть Петри**. Исходники не меняются при просмотре.
 
 Download this directory, then open a file in VS Code via **Reopen Editor With… → DRAKON Preview**. For a standalone .petri.json, choose **DRAKON Preview — Сеть Петри**. Preview never edits the source.
