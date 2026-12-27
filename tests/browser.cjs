@@ -596,7 +596,7 @@ async function run(){
     }
     async function fits(){
       await page.waitForFunction(()=>{const s=document.querySelector('#railway-svg'),t=document.querySelector('#railway-world').getAttribute('transform');
-        const z=Number(t.match(/scale\(([^)]+)\)/)[1]);return z*Number(s.dataset.fitWorldWidth)<=s.getBoundingClientRect().width-30;});
+        const z=Number(t.match(/scale\(([^)]+)\)/)[1]);const expected=Math.min(1,Math.max(1,s.getBoundingClientRect().width-30)/Number(s.dataset.fitWorldWidth));return Math.abs(z-expected)<1e-9;});
       return page.locator('#railway-world').evaluate(w=>Number(w.getAttribute('transform').match(/scale\(([^)]+)\)/)[1]));
     }
     await capacity(2,'auto');await fits();
