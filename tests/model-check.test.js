@@ -58,3 +58,12 @@ test('domain escape and product bound report incomplete; no false safe',()=>{
  r=check(m);assert.equal(r.status,'incomplete');assert.match(r.reason,/комбинаций/);
  assert.ok(LIMITS.inputs<2048);
 });
+
+test('explicit null or conflicting manifest domain cannot silently override model constraints',()=>{
+ const m=structuredClone(broken);m.domains=null;
+ assert.equal(checkModel(source,{dsl:true,contract:m,domains:{available:[true]}}).status,'unknown');
+ m.domains={available:[true,false]};
+ assert.equal(checkModel(source,{dsl:true,contract:m,domains:{available:[true]}}).status,'unknown');
+ assert.equal(checkModel(source,{dsl:true,contract:m,domains:{available:[false,true]}}).status,'counterexample');
+ delete m.domains;assert.equal(checkModel(source,{dsl:true,contract:m,domains:{available:[false,true]}}).status,'counterexample');
+});

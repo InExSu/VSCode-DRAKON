@@ -42,7 +42,11 @@ function compile(source,{dsl=false,contract=null,domains=null}={},meter=()=>{}){
   for(const n of names){const xs=spec[n];requireRule(Array.isArray(xs)&&xs.length>0&&xs.length<=LIMITS.domain&&xs.every(v=>type(v)===types[n])&&new Set(xs).size===xs.length,label+': некорректный домен '+n);d[n]=xs.slice();}
   return d;
  }
- const inputDomains=domain(contract.domains??domains,inputNames,'domains'),dataDomains=domain(contract.dataDomains??(dataNames.length?null:{}),dataNames,'dataDomains');
+ const inputDomains=domain(own(contract,'domains')?contract.domains:domains,inputNames,'domains'),dataDomains=domain(own(contract,'dataDomains')?contract.dataDomains:(dataNames.length?null:{}),dataNames,'dataDomains');
+ if(own(contract,'domains')&&domains!==null&&domains!==undefined){
+  const other=domain(domains,inputNames,'domains манифеста');
+  requireRule(inputNames.every(n=>inputDomains[n].length===other[n].length&&inputDomains[n].every(v=>other[n].some(w=>equal(v,w)))),'Домены модели и манифеста различаются');
+ }
  for(const n of dataNames)requireRule(dataDomains[n].some(v=>equal(v,data[n])),'Начальное значение вне dataDomains: '+n);
  let exprCount=0;
  function expression(value,depth=0){
@@ -69,7 +73,7 @@ function compile(source,{dsl=false,contract=null,domains=null}={},meter=()=>{}){
   requireRule(object(x)&&Object.keys(x).length<=64&&(!mandatory||Object.keys(x).length>0),label+': нужны явно заданные именованные свойства');
   return Object.entries(x).map(([name,e])=>{requireRule(name.length>0&&name.length<=256,'Недопустимое имя свойства');return [name,predicate(e,label)];});
  }
- const invariants=properties(contract.invariants,'invariants',true),post=properties(contract.post??{},'post',false);
+ const invariants=properties(contract.invariants,'invariants',true),post=properties(own(contract,'post')?contract.post:{},'post',false);
  requireRule(object(rules)&&Object.keys(rules).length<=600,'rules: ожидается словарь');
  const handlers=new Map(),usedRules=new Set();
  // Compile EVERY reachable path of each locally declared handler, not

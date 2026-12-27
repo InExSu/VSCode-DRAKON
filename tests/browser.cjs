@@ -626,6 +626,54 @@ async function run(){
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),neutral);
     checked('Manual Snake 2→3→4, reversible fit width, resize, optimize, full PNG, straight/restore, Auto and exact original source');
 
+    // Finite state checking runs in the host; exercise the actual rendered
+    // report and source-keyed counterexample mapping, not text matching.
+    const modelSource=fs.readFileSync(path.join(__dirname,'fixtures/finite-order.dsl'),'utf8');
+    const contract=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/finite-order.model.json'),'utf8'));
+    const modelGraph=parseRailway(modelSource,'.dsl');modelGraph.entry=[contract.initialMode];
+    const modelCheck=require('../src/model-check').checkModel;
+    await send({type:'document',revision:++rev,dsl:true,sourceText:modelSource,graph:modelGraph});
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent==='Проверка заказа');
+    await logicButton.click();const modelRequest=await requestAfter(childLogic.requestId);
+    const report={...analyze(modelSource,{dsl:true,contract}),modelCheck:modelCheck(modelSource,{dsl:true,contract})};
+    assert.equal(report.modelCheck.status,'counterexample');
+    await deliver(modelRequest,report);
+    assert.equal(await page.locator('#logic-model').getAttribute('data-state'),'counterexample');
+    assert.match(await page.locator('#logic-model').textContent(),/Завершённый заказ требует резерва/);
+    assert.equal(await page.locator('#logic-model ol li').count(),2);
+    const beforeModelRoutes=await routes();
+    if(process.env.MODEL_SCREENSHOT)await page.screenshot({path:process.env.MODEL_SCREENSHOT+'-report.png'});
+    await page.getByRole('button',{name:'Показать контрпример на железной дороге'}).click();
+    assert.ok(await logicPanel.isHidden());
+    const witness=report.modelCheck.counterexample,expectedKeys=witness.steps.filter(s=>s.edgeKey).map(s=>s.edgeKey).sort();
+    async function assertWitness(){
+      assert.deepEqual(await page.locator('#railway-world .edge.witness-track').evaluateAll(es=>es.map(e=>e.dataset.sourceKey).sort()),expectedKeys);
+      assert.equal(await page.locator('#railway-world .node.witness-start').getAttribute('data-id'),'NEW');
+      assert.equal(await page.locator('#railway-world .node.witness-end').getAttribute('data-id'),'DONE');
+      assert.ok(await page.locator('#railway-witness').isVisible());
+      assert.deepEqual((await routes()).map(e=>e.slice(0,3)),beforeModelRoutes.map(e=>e.slice(0,3)));
+    }
+    await assertWitness();
+    await page.locator('#theme').selectOption('light');
+    if(process.env.MODEL_SCREENSHOT)await page.screenshot({path:process.env.MODEL_SCREENSHOT+'-map.png'});
+    const lightStroke=await page.locator('.witness-track .track').first().evaluate(e=>getComputedStyle(e).stroke);
+    await page.locator('#theme').selectOption('dark');await assertWitness();
+    assert.notEqual(await page.locator('.witness-track .track').first().evaluate(e=>getComputedStyle(e).stroke),lightStroke);
+    await page.locator('#plus').click();await assertWitness();
+    await page.locator('#railway-wrap').click();await assertWitness();
+    await page.locator('#railway-optimize').click();await assertWitness();
+    const highlightedPng=await exportPng('railway');
+    await page.locator('#railway-witness-clear').click();assert.equal(await page.locator('.witness-track').count(),0);
+    const ordinaryPng=await exportPng('railway');assert.notDeepEqual(highlightedPng.bytes,ordinaryPng.bytes);assert.equal(highlightedPng.info.w,ordinaryPng.info.w);assert.equal(highlightedPng.info.h,ordinaryPng.info.h);
+    await logicButton.click();const modelAgain=await requestAfter(modelRequest.requestId);await deliver(modelAgain,report);
+    await page.getByRole('button',{name:'Показать контрпример на железной дороге'}).click();await assertWitness();
+    await send({type:'document',revision:++rev,dsl:true,sourceText:modelSource,graph:modelGraph});
+    await page.waitForFunction(()=>!document.querySelectorAll('.witness-track').length);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),modelSource);
+    checked('Finite model counterexample shows exact source routes and steps, distinct themes, zoom/wrap/optimization persist, clear and new revision remove it');
+
+
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);
     assert.deepEqual(errors,[]);
