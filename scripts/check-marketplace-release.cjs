@@ -4,16 +4,18 @@
 const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {readFileSync}=require('node:fs');
-const REPO='InExSu/VSCode-DRAKON';
+const REPO='InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker';
 const OWNER='inexsu';
 const SHA=/^[0-9a-f]{40}$/;
 const VERSION=/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const DIGEST=/^[0-9a-f]{64}$/;
-function assertContext({event,repository,ref,actor,triggeringActor,sha,version,digest,size,marketplace,manifest,request}){
+function assertContext({event,repository,repositoryId,ref,actor,actorId,triggeringActor,sha,version,digest,size,marketplace,manifest,request}){
   assert.equal(event,'push');
   assert.equal(repository,REPO);
+  assert.equal(repositoryId,'1512238106');
   assert.equal(ref,'refs/heads/main');
   assert.equal(String(actor).toLowerCase(),OWNER);
+  assert.equal(actorId,'36605404');
   assert.equal(String(triggeringActor).toLowerCase(),OWNER);
   assert.equal(marketplace,'true','No explicit Marketplace request');
   assert.match(sha??'',SHA);
@@ -21,11 +23,11 @@ function assertContext({event,repository,ref,actor,triggeringActor,sha,version,d
   assert.match(digest??'',DIGEST);
   assert.match(size??'',/^[1-9][0-9]*$/);
   assert.ok(Number.isSafeInteger(Number(size))&&Number(size)<=20_000_000,'Invalid VSIX size');
-  assert.equal(manifest.name,'vscode-drakon');
+  assert.equal(manifest.name,'vscode-drakon-railway-petri-model-checker');
   assert.equal(manifest.publisher,'InExSu');
   assert.equal(manifest.version,version);
   assert.deepEqual(request,{version,marketplace:true},'Request file must explicitly authorize Marketplace for this version');
-  return 'vscode-drakon-'+version+'.vsix';
+  return 'vscode-drakon-railway-petri-model-checker-'+version+'.vsix';
 }
 function validateRelease(input){
   const file=assertContext(input);
@@ -53,13 +55,13 @@ function validateRelease(input){
   return file;
 }
 function main(){
-  const {GITHUB_EVENT_NAME:event,GITHUB_REPOSITORY:repository,GITHUB_REF:ref,GITHUB_ACTOR:actor,
+  const {GITHUB_EVENT_NAME:event,GITHUB_REPOSITORY:repository,GITHUB_REPOSITORY_ID:repositoryId,GITHUB_REF:ref,GITHUB_ACTOR:actor,GITHUB_ACTOR_ID:actorId,
     GITHUB_TRIGGERING_ACTOR:triggeringActor,GITHUB_SHA:sha,VERSION:version,DIGEST:digest,
     SIZE:size,MARKETPLACE:marketplace}=process.env;
   assert.match(version??'',VERSION);
   const manifest=JSON.parse(readFileSync('package.json','utf8'));
   const request=JSON.parse(readFileSync('.github/release-requests/v'+version+'.json','utf8'));
-  const input={event,repository,ref,actor,triggeringActor,sha,version,digest,size,marketplace,manifest,request};
+  const input={event,repository,repositoryId,ref,actor,actorId,triggeringActor,sha,version,digest,size,marketplace,manifest,request};
   if(process.argv[2]==='--context'){
     assert.equal(process.argv.length,3);
     console.log(assertContext(input));return;

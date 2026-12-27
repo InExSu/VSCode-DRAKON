@@ -58,9 +58,9 @@ function readEntries(file) {
 // VSCE rewrites README's relative GitHub links to absolute links. Permit only
 // its documented repository transformation; all executable bytes are exact.
 function readmeWithAbsoluteLinks(raw) {
-  const base='https://github.com/InExSu/VSCode-DRAKON/blob/HEAD/';
+  const base='https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/HEAD/';
   return raw.replace(/\]\((LICENSE|package\.json|README\.en\.md|media\/vendor\/NOTICE\.md|assets\/NOTICE\.md)\)/g,
-    (_,file)=>']('+base+file+')').replace('src="assets/drakon-hero.png"','src="https://github.com/InExSu/VSCode-DRAKON/raw/HEAD/assets/drakon-hero.png"');
+    (_,file)=>']('+base+file+')').replace('src="assets/drakon-hero.png"','src="https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/raw/HEAD/assets/drakon-hero.png"');
 }
 function validateEntries(entries) {
   assert.deepEqual([...entries.keys()].sort(), [...expected].sort(), 'VSIX file list must match the allowlist exactly.');
@@ -75,16 +75,21 @@ function validateEntries(entries) {
     '73ddeaa3759362bed5148767a4b2132594b380ce4401c854e8037e4a6663d2b7',
     'Pinned DrakonWidget bytes changed');
   const m = JSON.parse(entries.get('extension/package.json').toString('utf8'));
-  assert.equal(m.name,pkg.name);
+  assert.equal(m.name,'vscode-drakon-railway-petri-model-checker');
+  assert.equal(m.displayName,'DRAKON Railway, Petri & Model Checker');
+  assert.equal(m.repository.url,'https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker.git');
   assert.equal(m.version,pkg.version);
   assert.equal(m.publisher,pkg.publisher);
   assert.equal(m.main,'./src/extension.js');
   assert.equal(m.engines.vscode,'^1.85.0');
   assert.deepEqual(m.dependencies,{},'Runtime must have no npm dependencies.');
-  assert.equal(m.contributes.customEditors[0].viewType,'inexsu.drakonPreview');
+  assert.equal(m.contributes.customEditors[0].viewType,'inexsu.drakonRailwayPetriModelChecker.nativePreview');
   assert.deepEqual(m.contributes.customEditors[0].selector.map(x=>x.filenamePattern),
     ['*.drakon','*.drakon.json']);
-  assert.deepEqual(m.contributes.customEditors[1],{viewType:'inexsu.drakonDslPreview',displayName:'DRAKON Preview',selector:[{filenamePattern:'*.dsl'}],priority:'option'});
+  assert.deepEqual(m.contributes.customEditors[1],{viewType:'inexsu.drakonRailwayPetriModelChecker.dslPreview',displayName:'DRAKON Preview',selector:[{filenamePattern:'*.dsl'}],priority:'option'});
+  assert.deepEqual(m.contributes.customEditors[2],{viewType:'inexsu.drakonRailwayPetriModelChecker.petriPreview',displayName:'DRAKON Preview — Сеть Петри',selector:[{filenamePattern:'*.petri.json'}],priority:'option'});
+  assert.deepEqual(m.activationEvents,m.contributes.customEditors.map(e=>'onCustomEditor:'+e.viewType),'Activation events must exactly match the three new view types');
+  assert.equal(new Set(m.contributes.customEditors.map(e=>e.viewType)).size,3);
   assert.equal(m.license,'MIT');
   assert.equal(m.icon,'assets/icon.png');
   assert.equal(sha256(entries.get('extension/assets/drakon-hero.png')), '40f2ab1a6611132bfa156731bb9a439f444e5d6cb759f25866aa2650450c75c0');
@@ -93,8 +98,10 @@ function validateEntries(entries) {
   assert.equal(icon.readUInt32BE(16),256);
   assert.equal(icon.readUInt32BE(20),256);
   const xml=entries.get('extension.vsixmanifest').toString('utf8');
-  assert.match(xml,/<Identity\b[^>]*\bId="vscode-drakon"[^>]*\bPublisher="InExSu"/);
+  assert.match(xml,/<Identity\b[^>]*\bId="vscode-drakon-railway-petri-model-checker"[^>]*\bPublisher="InExSu"/);
   assert.ok(xml.includes('Version="'+pkg.version+'"'), 'VSIX manifest version differs.');
+  assert.ok(xml.includes('<DisplayName>DRAKON Railway, Petri &amp; Model Checker</DisplayName>'));
+  assert.ok(xml.includes('Value="https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker.git"'));
   assert.ok(xml.includes('<InstallationTarget Id="Microsoft.VisualStudio.Code"'), 'Missing VS Code target.');
   assert.ok(xml.includes('extension/assets/icon.png'), 'Missing icon declaration.');
   assert.ok(xml.includes('extension/LICENSE.txt'), 'Missing license declaration.');

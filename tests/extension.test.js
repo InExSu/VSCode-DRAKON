@@ -39,7 +39,7 @@ function harness(kind="drakon") {
     onDidDispose:events.dispose};
   const context={extensionUri:uri('/extension'),subscriptions:[]};
   extension.activate(context);
-  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonDslPreview':kind==='petri.json'?'inexsu.petriPreview':'inexsu.drakonPreview'));
+  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonRailwayPetriModelChecker.dslPreview':kind==='petri.json'?'inexsu.drakonRailwayPetriModelChecker.petriPreview':'inexsu.drakonRailwayPetriModelChecker.nativePreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
     get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
@@ -49,7 +49,7 @@ function harness(kind="drakon") {
 const renamed=name=>JSON.stringify({...JSON.parse(source),name});
 test('custom editor is registered; CSP and local-only resources',()=>{
   const h=harness();
-  assert.equal(h.providerEntry.name,'inexsu.drakonPreview');
+  assert.equal(h.providerEntry.name,'inexsu.drakonRailwayPetriModelChecker.nativePreview');
   assert.equal(h.providerEntry.options.supportsMultipleEditorsPerDocument,true);
   assert.equal(h.panel.webview.options.enableCommandUris,false);
   assert.equal(h.panel.webview.options.localResourceRoots.length,1);
@@ -141,7 +141,7 @@ test('logic bridge uses only the exact document snapshot, rejects forged machine
 
 test('Petri editor optional read-only provider exact source, dirty refresh and no command bridge',async()=>{
  const h=harness('petri.json'),value=fs.readFileSync(path.join(__dirname,'fixtures/order.petri.json'),'utf8');
- assert.equal(h.providerEntry.name,'inexsu.petriPreview');assert.match(h.panel.webview.html,/connect-src 'none'/);assert.match(h.panel.webview.html,/petri-model.js/);
+ assert.equal(h.providerEntry.name,'inexsu.drakonRailwayPetriModelChecker.petriPreview');assert.match(h.panel.webview.html,/connect-src 'none'/);assert.match(h.panel.webview.html,/petri-model.js/);
  h.buffer(value);h.events.message.fire({type:'ready'});await sleep(150);
  assert.equal(h.messages.at(-1).type,'petri-document');assert.equal(h.messages.at(-1).source,value);
  const before=h.messages.length;for(const m of [{type:'write',path:'/tmp/model',content:'bad'},{type:'fire',binding:'x'},{type:'ready'}])h.events.message.fire(m);
@@ -149,4 +149,19 @@ test('Petri editor optional read-only provider exact source, dirty refresh and n
  const changed=value.replace('Два заказа: склад и оплата','Обновлено');
  h.document.isDirty=true;h.buffer(changed);h.events.document.fire({document:h.document});await sleep(150);
  assert.equal(h.messages.at(-1).source,changed);assert.equal(h.writes,0);h.events.dispose.fire();assert.equal(h.events.document.size,0);
+});
+
+
+test('migration: new Marketplace and registry IDs are disjoint from legacy, lock roots agree',()=>{
+  const manifest=require('../package.json'),lock=require('../package-lock.json');
+  assert.equal(manifest.name,'vscode-drakon-railway-petri-model-checker');
+  assert.equal(manifest.publisher,'InExSu');
+  assert.equal(manifest.version,'0.9.0');
+  assert.equal(lock.name,manifest.name);assert.equal(lock.version,manifest.version);
+  assert.equal(lock.packages[''].name,manifest.name);assert.equal(lock.packages[''].version,manifest.version);
+  const types=manifest.contributes.customEditors.map(e=>e.viewType);
+  assert.equal(new Set(types).size,3);
+  for(const old of ['inexsu.drakonPreview','inexsu.drakonDslPreview','inexsu.petriPreview'])assert.ok(!types.includes(old));
+  assert.deepEqual(manifest.activationEvents,types.map(t=>'onCustomEditor:'+t));
+  assert.equal(manifest.contributes.commands,undefined);assert.equal(manifest.contributes.configuration,undefined);
 });

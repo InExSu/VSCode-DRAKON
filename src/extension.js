@@ -14,10 +14,10 @@ const {createPetriProvider}=require('./petri-preview');
 function activate(context) {
   const provider = new DrakonPreviewProvider(context.extensionUri);
   context.subscriptions.push(vscode.window.registerCustomEditorProvider(
-    'inexsu.drakonPreview', provider,
+    'inexsu.drakonRailwayPetriModelChecker.nativePreview', provider,
     {supportsMultipleEditorsPerDocument:true, webviewOptions:{retainContextWhenHidden:true}}));
-  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonDslPreview',provider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
-  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.petriPreview',createPetriProvider(vscode,context.extensionUri),{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.dslPreview',provider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.petriPreview',createPetriProvider(vscode,context.extensionUri),{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
 }
 
 class DrakonPreviewProvider {

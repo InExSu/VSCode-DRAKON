@@ -7,8 +7,8 @@ const path=require('node:path');
 const {setTimeout:sleep}=require('node:timers/promises');
 const vscode=require('vscode');
 const {fork}=require('node:child_process');
-const viewType='inexsu.drakonPreview';
-const extensionId='InExSu.vscode-drakon';
+const viewType='inexsu.drakonRailwayPetriModelChecker.nativePreview';
+const extensionId='InExSu.vscode-drakon-railway-petri-model-checker';
 
 async function until(predicate,label,timeout=18000){
   const deadline=Date.now()+timeout;
@@ -180,15 +180,15 @@ async function run(){
     assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
     console.log('DESKTOP OK same tab Native/Railway/Source, exact child navigation, optimization/restoration, external child refresh');
     const file=path.join(hierarchyDir,'order.dsl'),dsl=await fs.readFile(file,'utf8'),dslUri=vscode.Uri.file(file);
-    await vscode.commands.executeCommand('vscode.openWith',dslUri,'inexsu.drakonDslPreview');
-    await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonDslPreview','optional DSL custom editor');
+    await vscode.commands.executeCommand('vscode.openWith',dslUri,'inexsu.drakonRailwayPetriModelChecker.dslPreview');
+    await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonRailwayPetriModelChecker.dslPreview','optional DSL custom editor');
     await ui.call('findDsl','Управление заказом');await until(async()=>await ui.call('railEdges').then(e=>e.length===5),'actual DSL Railway');
     await ui.call('diagram');assert.match(await ui.call('message'),/геометрия недоступна/);
     await ui.call('json');assert.equal(await ui.call('source'),dsl);
     await ui.call('railway');await ui.call('railPress','CHECKING');await ui.call('railPress','Открыть fulfillment →');await ui.call('json');
     assert.equal(await ui.call('source'),await fs.readFile(path.join(hierarchyDir,'fulfillment.dsl'),'utf8'));assert.equal(await fs.readFile(file,'utf8'),dsl);
     const long=path.join(work,'long-route.dsl'),longSource=await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/long-route.dsl'),'utf8');await fs.writeFile(long,longSource);
-    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(long),'inexsu.drakonDslPreview');await ui.call('findDsl','Обработка партии заказов');
+    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(long),'inexsu.drakonRailwayPetriModelChecker.dslPreview');await ui.call('findDsl','Обработка партии заказов');
     const longEdges=await ui.call('railEdges');assert.ok(longEdges.length>30);
     await ui.call('railPress','Змейка');await until(async()=>await ui.call('railBands')>1,'DSL Snake');
     await ui.call('railPress','Выпрямить');assert.deepEqual(await ui.call('railEdges'),longEdges);assert.equal(await fs.readFile(long,'utf8'),longSource);
@@ -238,7 +238,7 @@ async function run(){
     assert.equal(await fs.readFile(neutral,'utf8'),neutralSource);
     console.log('DESKTOP OK manual Snake 2→3→4, optimized PNG, straight/restore and Auto; source unchanged');
     const logicFile=path.join(work,'logic-check.dsl'),literal='# Проверка логики\n\n  ? true\n    да:\n      Продолжить\n    нет:\n      Отказ';
-    await fs.writeFile(logicFile,literal);await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(logicFile),'inexsu.drakonDslPreview');
+    await fs.writeFile(logicFile,literal);await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(logicFile),'inexsu.drakonRailwayPetriModelChecker.dslPreview');
     await ui.call('findDsl','Проверка логики');await ui.call('logic');
     const logicResult=await until(async()=>{const r=await ui.call('logicReport');return r.state==='complete'&&r.codes.includes('contradiction')&&r;},'real DSL contradiction report');
     assert.match(logicResult.text,/стр\. 3/);assert.equal(await fs.readFile(logicFile,'utf8'),literal);
@@ -251,7 +251,7 @@ async function run(){
     const finiteContract=await fs.readFile(path.join(ext.extensionPath,'examples/finite/finite-order.model.json'),'utf8');
     const finiteFile=path.join(work,'finite-order.dsl'),finiteModel=path.join(work,'finite-order.model.json');
     await fs.writeFile(finiteFile,finiteSource);await fs.writeFile(finiteModel,finiteContract);
-    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(finiteFile),'inexsu.drakonDslPreview');
+    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(finiteFile),'inexsu.drakonRailwayPetriModelChecker.dslPreview');
     await ui.call('findDsl','Проверка заказа');await ui.call('logic');
     const modelResult=await until(async()=>{const r=await ui.call('modelReport');return r.state==='counterexample'&&r;},'real finite model checker');
     assert.equal(modelResult.steps,2);assert.match(modelResult.text,/Завершённый заказ требует резерва/);
@@ -282,7 +282,7 @@ async function run(){
     console.log('DESKTOP OK DRAKON Petri button opens actual public native/DSL examples, input variants, exact final and source unchanged');
     const petriPath=path.join(work,'order.petri.json'),petriSource=await fs.readFile(path.join(ext.extensionPath,'examples/order.petri.json'),'utf8');
     await fs.writeFile(petriPath,petriSource);
-    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(petriPath),'inexsu.petriPreview');
+    await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(petriPath),'inexsu.drakonRailwayPetriModelChecker.petriPreview');
     await ui.call('findPetri','Два заказа: склад и оплата');
     await until(async()=> (await ui.call('petriState')).state==='ready','actual Petri model');
     await ui.call('petriSelect','pay_b:1');await ui.call('petriStep');
