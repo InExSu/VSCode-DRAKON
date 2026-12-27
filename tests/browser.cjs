@@ -528,6 +528,54 @@ async function run(){
     if(process.env.PNG_SAMPLE_DIR)fs.writeFileSync(path.join(process.env.PNG_SAMPLE_DIR,'railway-symbols.png'),iconPng.bytes);
     checked('Five unique SVG symbols and secondary CALL station label; all icon path geometry is rasterized in PNG');
 
+    const analyze=require('../src/logic-analysis').analyzeLogic,logicButton=page.getByRole('button',{name:'Анализ логики',exact:true}),logicPanel=page.locator('#logic-panel');
+    const literalDsl='# Проверка логики\n\n  ? true\n    да:\n      Продолжить\n    нет:\n      Отказ',literalGraph=parseRailway(literalDsl,'.dsl');
+    await send({type:'document',revision:++rev,dsl:true,sourceText:literalDsl,graph:literalGraph});
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent==='Проверка логики');
+    const oldRoutes=await routes();await logicButton.click();
+    async function requestAfter(id=0){
+      await page.waitForFunction(id=>window.hostMessages.some(m=>m.type==='analyzeLogic'&&m.requestId>id),id);
+      const m=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='analyzeLogic').at(-1));
+      assert.deepEqual(Object.keys(m).sort(),['machine','requestId','revision','type']);return m;
+    }
+    async function deliver(m,report){
+      await send({type:'logicResult',requestId:m.requestId,revision:m.revision,machine:m.machine,report});
+      await page.waitForFunction(status=>document.querySelector('#logic-panel').dataset.state===status,report.status);
+    }
+    const firstLogic=await requestAfter();assert.equal(firstLogic.machine,null);assert.equal(firstLogic.revision,rev);
+    const literalReport=analyze(literalDsl,{dsl:true});await deliver(firstLogic,literalReport);
+    assert.ok(await logicPanel.isVisible());assert.match(await logicPanel.locator('[data-code="contradiction"]').textContent(),/стр\. 3/);
+    assert.match(await logicPanel.locator('#logic-limit-list').textContent(),/не доказывает правильность/);
+    assert.deepEqual(await routes(),oldRoutes,'opening analysis does not change SVG routes');
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),literalDsl);
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    const unknownDsl=literalDsl.replace('? true','? externalCheck()');
+    await send({type:'document',revision:++rev,dsl:true,sourceText:unknownDsl,graph:parseRailway(unknownDsl,'.dsl')});const nextLogic=await requestAfter(firstLogic.requestId);
+    const staleLogic=await page.evaluate(m=>new Promise(resolve=>{
+      const inspect=e=>{if(e.data?.type==='logicResult'&&e.data.requestId===m.requestId){
+        window.removeEventListener('message',inspect);resolve(document.querySelector('#logic-panel').dataset.state);
+      }};window.addEventListener('message',inspect);window.postMessage(m,'*');
+    }),{type:'logicResult',requestId:firstLogic.requestId,revision:firstLogic.revision,machine:null,report:literalReport});
+    assert.equal(staleLogic,'loading','old revision cannot replace pending analysis');
+    await deliver(nextLogic,analyze(unknownDsl,{dsl:true}));assert.ok(await logicPanel.locator('[data-code="unknown-guard"]').count());assert.equal(await logicPanel.locator('[data-code="contradiction"]').count(),0);
+    checked('Logic button: structural evidence, no route/source change, live revision refresh and stale reply rejection');
+    await send({type:'document',revision:++rev,diagram:fullDiagram,sourceText:fullSource,graph:fullGraph,hierarchy:fullHierarchy});
+    const rootLogic=await requestAfter(nextLogic.requestId);assert.equal(rootLogic.machine,null);
+    await deliver(rootLogic,analyze(fullSource,{contract:fullHierarchy.machines.order.logicContract}));
+    await page.getByRole('button',{name:'CHECKING',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Открыть fulfillment →',exact:true}).press('Enter');
+    const childLogic=await requestAfter(rootLogic.requestId);assert.equal(childLogic.machine,'fulfillment');
+    await deliver(childLogic,analyze(fullHierarchy.machines.fulfillment.sourceText,{contract:fullHierarchy.machines.fulfillment.logicContract}));
+    assert.match(await logicPanel.locator('#logic-title').textContent(),/order \/ fulfillment/);assert.match(await logicPanel.locator('#logic-summary').textContent(),/Узлы: 5, переходы: 5. Начало: NEW/);
+    if(process.env.LOGIC_SCREENSHOT)await page.screenshot({path:process.env.LOGIC_SCREENSHOT});
+    await logicPanel.getByRole('button',{name:'Закрыть анализ логики'}).click();assert.ok(await logicPanel.isHidden());
+    const requestCount=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='analyzeLogic').length);
+    await send({type:'document',revision:++rev,dsl:true,sourceText:literalDsl,graph:literalGraph});
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent==='Проверка логики');
+    assert.equal(await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='analyzeLogic').length),requestCount,'closed panel never requests analysis');
+    checked('Open logic panel follows selected child and model entry; close stops analysis');
+
+
 
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);

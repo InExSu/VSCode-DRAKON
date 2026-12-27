@@ -50,6 +50,50 @@
     theme:semanticTheme(effectiveTheme())
   };
   const setStatus = value => { status.textContent = value; };
+  const logicButton=byId('logic-analysis'),logicPanel=byId('logic-panel'),logicSummary=byId('logic-summary'),logicFindings=byId('logic-findings'),logicLimits=byId('logic-limit-list');
+  let logicOpen=false,logicKey,logicRequest=0,logicMachine=null;
+  function refreshLogic(loc){
+    logicButton.disabled=renderedRevision<0;
+    if(!logicOpen||renderedRevision<0)return;
+    const key=JSON.stringify([renderedRevision,loc.key]);if(key===logicKey)return;
+    logicKey=key;logicMachine=loc.path.length?loc.trail.at(-1):null;
+    byId('logic-title').textContent='Анализ логики'+(loc.trail.length?' · '+loc.trail.join(' / '):'');
+    logicPanel.dataset.state='loading';logicSummary.textContent='Проверяю текущую схему…';
+    logicFindings.replaceChildren();logicLimits.replaceChildren();
+    api.postMessage({type:'analyzeLogic',requestId:++logicRequest,revision:renderedRevision,machine:logicMachine});
+  }
+  function showLogic(report){
+    logicPanel.dataset.state=report.status;
+    const status={complete:'Проверки в поддерживаемых пределах завершены.',partial:'Частичная проверка: есть непроверенные свойства.',unsupported:'Эта схема пока не поддерживается анализатором.'}[report.status]||'Анализ не завершён.';
+    const profile={modes:'Управляющие состояния',flow:'Явные связи иконок','flow-fallback':'Только структура иконок (модель состояний неполна)'}[report.profile]||'';
+    logicSummary.textContent=status+(profile?' '+profile+'. Узлы: '+report.nodeCount+', переходы: '+report.edgeCount+'. Начало: '+(report.entry??'не подтверждено')+'.':'');
+    const groups=[['structural','Структурные факты'],['warning','Предупреждения'],['unknown','Не проверено'],['info','Наблюдения']];
+    logicFindings.replaceChildren();
+    const findings=Array.isArray(report.findings)?report.findings:[];
+    if(report.status!=='unsupported'&&!findings.some(f=>f.level==='structural'||f.level==='warning')){
+      const p=document.createElement('p');p.textContent='Структурных замечаний и предупреждений в пределах выполненных проверок нет. Это не доказательство корректности.';logicFindings.append(p);
+    }
+    for(const [level,label] of groups){
+      const records=findings.filter(f=>f.level===level);if(!records.length)continue;
+      const section=document.createElement('section'),heading=document.createElement('h3');heading.textContent=label+' ('+records.length+')';section.dataset.level=level;section.append(heading);
+      for(const f of records){
+        const item=document.createElement('article'),text=document.createElement('p');text.textContent=f.text;item.dataset.code=f.code;item.append(text);
+        if(f.refs?.length){const refs=document.createElement('small');refs.textContent='Источник: '+f.refs.join(' • ')+(f.omittedRefs?' • ещё '+f.omittedRefs:'');item.append(refs);}
+        section.append(item);
+      }
+      logicFindings.append(section);
+    }
+    if(report.omitted){const p=document.createElement('p');p.textContent='Не показано замечаний из-за лимита: '+report.omitted;logicFindings.append(p);}
+    logicLimits.replaceChildren();for(const text of report.limitations||[]){const li=document.createElement('li');li.textContent=text;logicLimits.append(li);}
+  }
+  function toggleLogic(open){
+    logicOpen=open;logicPanel.hidden=!open;logicButton.setAttribute('aria-pressed',String(open));logicKey=undefined;
+    if(open){refreshLogic(location());byId('logic-close').focus();}else{logicRequest++;logicButton.focus();}
+  }
+  logicButton.addEventListener('click',()=>toggleLogic(!logicOpen));
+  byId('logic-close').addEventListener('click',()=>toggleLogic(false));
+  logicPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();toggleLogic(false);}});
+
   // Rebind the selected path by actual call label + declared machine when
   // a generator renumbers native insertion IDs. Do not guess ambiguous links.
   function rebindFocus(oldBundle,newBundle,path){
@@ -114,7 +158,7 @@
     byId('json-view').setAttribute('aria-pressed',String(json));
     if(rail){railway.show(loc.graph,loc,loc.error||(!loc.graph?'Железнодорожная проекция недоступна.':undefined));byId('reset').textContent=Math.round(railway.getScale()*100)+'%';}
     else byId('reset').textContent=Math.round((focusedWidget()?.getZoom()||zoom)/100)+'%';
-    enable(valid);
+    enable(valid);refreshLogic(loc);
   }
   function applyTheme() {
     const mode=effectiveTheme();
@@ -348,6 +392,10 @@
   new ResizeObserver(resize).observe(area);
   window.addEventListener('message',event=>{
     const doc=event.data;
+    if(doc?.type==='logicResult'){
+      if(logicOpen&&doc.requestId===logicRequest&&doc.revision===renderedRevision&&doc.machine===logicMachine&&doc.report)showLogic(doc.report);
+      return;
+    }
     if(doc?.type==='pngSaved'){
       finishPng(doc.requestId,doc.ok?'saved':doc.cancelled?'cancelled':'error',doc.ok?'PNG сохранён':doc.cancelled?'Сохранение отменено':'PNG: '+(doc.error||'Ошибка сохранения'));
       return;

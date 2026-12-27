@@ -159,6 +159,11 @@ async function run(){
     await ui.call('railway');await until(async()=>await ui.call('railEdges').then(e=>e.length===5),'native Railway root');
     await ui.call('railPress','CHECKING');await ui.call('railPress','Открыть fulfillment →');
     await until(async()=>String(await ui.call('railTitle')).includes('order / fulfillment'),'native Railway child');
+    await ui.call('logic');
+    const childAnalysis=await until(async()=>{const r=await ui.call('logicReport');return r.state==='partial'&&r.title.includes('order / fulfillment')&&r;},'selected child analysis');
+    assert.match(childAnalysis.summary,/Узлы: 5, переходы: 5. Начало: NEW/);assert.ok(childAnalysis.codes.includes('unknown-guard'));
+    await ui.call('logicClose');await until(async()=> (await ui.call('logicReport')).hidden,'analysis closed');
+    console.log('DESKTOP OK logic panel uses actual selected child model contract');
     const edges=await ui.call('railEdges');
     await ui.call('railPress','Оптимизировать');await until(async()=>/2 → 0/.test(await ui.call('railSummary')),'actual railway optimization');
     assert.deepEqual((await ui.call('railEdges')).map(e=>e.slice(0,3)),edges.map(e=>e.slice(0,3)));
@@ -215,6 +220,17 @@ async function run(){
     await waitPng(snakeRequest,'saved','Snake PNG receipt after real write');await assertPng(pngRail);
     assert.equal(await fs.readFile(neutral,'utf8'),neutralSource,'PNG exports never modify source');
     console.log('DESKTOP OK actual Native and Snake PNG Save dialogs, cancellation and source unchanged');
+    const logicFile=path.join(work,'logic-check.dsl'),literal='# Проверка логики\n\n  ? true\n    да:\n      Продолжить\n    нет:\n      Отказ';
+    await fs.writeFile(logicFile,literal);await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(logicFile),'inexsu.drakonDslPreview');
+    await ui.call('findDsl','Проверка логики');await ui.call('logic');
+    const logicResult=await until(async()=>{const r=await ui.call('logicReport');return r.state==='complete'&&r.codes.includes('contradiction')&&r;},'real DSL contradiction report');
+    assert.match(logicResult.text,/стр\. 3/);assert.equal(await fs.readFile(logicFile,'utf8'),literal);
+    const unknown=literal.replace('? true','? externalCheck()');await fs.writeFile(logicFile+'.tmp',unknown);await fs.rename(logicFile+'.tmp',logicFile);
+    await until(async()=>{const r=await ui.call('logicReport');return r.state==='partial'&&r.codes.includes('unknown-guard')&&!r.codes.includes('contradiction');},'open logic panel follows external edit');
+    assert.equal(await fs.readFile(logicFile,'utf8'),unknown);
+    await ui.call('logicClose');await until(async()=>(await ui.call('logicReport')).hidden,'logic panel closed');
+    console.log('DESKTOP OK actual DSL logic report, source line evidence, external refresh, no source writes');
+
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }
 }

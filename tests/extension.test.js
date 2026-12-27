@@ -120,3 +120,20 @@ test('PNG bridge rejects forged paths and malformed input, and opens a Save dial
   assert.equal((await send({view:'diagram',data})).ok,false);assert.equal(h.dialogCalls,2);assert.equal(h.writes,0);
   h.events.dispose.fire();
 });
+
+test('logic bridge uses only the exact document snapshot, rejects forged machine/source and stale revisions',async()=>{
+ const h=harness();h.events.message.fire({type:'ready'});await sleep(150);
+ const doc=h.messages.at(-1),command={type:'analyzeLogic',requestId:1,revision:doc.revision,machine:null};
+ for(const bad of [{...command,machine:'../other'},{...command,source:'fake'},{...command,revision:doc.revision-1}]){
+  const before=h.messages.length;h.events.message.fire(bad);assert.equal(h.messages.length,before);
+ }
+ h.events.message.fire(command);let res=h.messages.at(-1);
+ assert.equal(res.type,'logicResult');assert.equal(res.revision,doc.revision);assert.equal(res.report.nodeCount,5);assert.equal(res.report.findings.length,0);
+ const changed=JSON.parse(source);changed.items.orphan={type:'action',one:'1'};
+ h.document.isDirty=true;h.buffer(JSON.stringify(changed));h.events.document.fire({document:h.document});
+ const before=h.messages.length;h.events.message.fire(command);assert.equal(h.messages.length,before,'stale request rejected during refresh');
+ await sleep(150);const latest=h.messages.at(-1);assert.match(latest.error,/недостижима/);
+ h.events.message.fire({...command,revision:latest.revision,requestId:2});res=h.messages.at(-1);
+ assert.equal(res.requestId,2);assert.ok(res.report.findings.some(f=>f.code==='unreachable'&&f.refs.includes('#orphan')));
+ assert.equal(h.writes,0);assert.equal(h.dialogCalls,0);h.events.dispose.fire();
+});

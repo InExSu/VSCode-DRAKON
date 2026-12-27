@@ -53,3 +53,22 @@ body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; 
 #location{overflow-wrap:anywhere}
 
 #home[hidden]{display:none}
+
+#logic-panel[hidden]{display:none}
+#logic-panel{position:absolute;z-index:30;inset:0 0 0 auto;width:min(540px,100%);display:flex;flex-direction:column;overflow:hidden;background:var(--vscode-editor-background,#fff);color:var(--vscode-editor-foreground,#172b3a);border-left:1px solid var(--vscode-panel-border,#9baabb);box-shadow:-8px 0 24px #0003}
+.logic-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--vscode-panel-border,#9baabb)}
+.logic-heading strong{overflow-wrap:anywhere}
+.logic-body{min-height:0;overflow:auto;padding:0 12px 15px;line-height:1.45;overflow-wrap:anywhere}
+#logic-summary{font-weight:600}
+#logic-findings h3{font-size:13px;margin:12px 0 6px}
+#logic-findings article{border-left:3px solid var(--vscode-panel-border,#9baabb);padding-left:8px;margin:8px 0}
+#logic-findings :is([data-level="warning"],[data-level="structural"]) article{border-left-color:var(--vscode-editorWarning-foreground,#b88700)}
+#logic-findings article p{margin:2px 0}
+#logic-findings article small{display:block;white-space:pre-wrap;user-select:text;color:var(--vscode-descriptionForeground,#53677b)}
+#logic-limits{border-top:1px solid var(--vscode-panel-border,#9baabb);padding-top:8px;margin-top:14px}
+#logic-limits ul{padding-left:20px}
+
+/* In Railway mode retain access to its dispatcher and navigation toolbar. */
+@media(min-width:701px){
+ #railway-panel:not([hidden])~#logic-panel{inset:48px auto 0 0;width:min(500px,calc(100% - min(270px,40%) - 40px));border-left:0;border-right:1px solid var(--vscode-panel-border,#9baabb);box-shadow:8px 0 24px #0003}
+}

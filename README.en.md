@@ -44,6 +44,22 @@ Open native or canonical `.dsl` via **Reopen Editor With… → DRAKON Preview**
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON/main/assets/unified-source.png" alt="Exact read-only source of the selected machine" width="900">
 
+## Railway controls and logic analysis
+
+| Control (Russian UI) | What changes |
+| --- | --- |
+| **Змейка / Выпрямить** (Snake / Straighten) | Wraps the map into alternating rows at the available width or restores a single long railway. |
+| **Оптимизировать / Исходный вид** (Optimize / Original view) | In either layout, changes only station placement and track routing. The bounded search reduces measured intersections without increasing overlap. Original view undoes optimization, not Snake. |
+| **Анализ логики** (Logic analysis, new on main) | Opens a separate static report for the selected machine, independent of visual optimization, zoom, station placement or tracks. |
+
+Neither optimization nor analysis changes states, transitions, source or code. Open native or canonical DSL in DRAKON Preview, select a machine (including a child), and click Logic analysis. The panel follows the current document revision and selected machine, and closes via its button or Escape. It can also report on a source that fails native preview if the analyzer can parse its structure.
+
+**What it reports:** structural unreachability via explicit one/two links from the first branch, or from a declared initialMode for a state machine; nonterminal nodes without outgoing transitions; exact repeated literal cases with the same target, or identical action-free transition declarations with supported Boolean guards; provably incompatible Boolean segments; cycle observations and warnings. Sources are native icon/port IDs (e.g. `#12.one`) and edge IDs (e1 with its source transition icon); DSL includes generated IDs and original line numbers. Reachability considers only declared edges without pruning guards or modeling implicit loop/concurrency steps: a single impossible path does not prove the entire state unreachable.
+
+**Example:** a question with literal `true` makes the “no” branch incompatible in the supported Boolean model. In an existing hierarchy v1 model.json, `{"test":"$x"}` followed by `{"test":["not","$x"]}` for declared `"inputs":{"x":"bool"}` cannot both be true along an uninterrupted guard-only segment. Arbitrary conditions such as `calculate(x) > limit` remain “Not checked”. If initialMode is not declared, the analyzer does not infer unreachable control states.
+
+A normal cycle with an exit or a closed polling loop with an explicit pause on every cycle is an observation, not a defect. A closed cycle without a declared exit is a warning to check intent, not proof of a hang. Only literal true/false and the strict declarative Boolean rule subset (`not/and/or/eq/ne` over declared bool inputs and literals) are supported. Limits: 1 million characters, 600 icons, 12,000 edges/path-work steps, 8 Boolean variables per check, bounded 250,000 valuation checks, and 120 findings. Incompleteness, unsupported syntax/conditions and limits are explicit. No network calls, source execution, interpretation of actions/calls, or proof of data correctness, concurrent behavior or termination. **No findings is not proof of program correctness.**
+
 ## Save PNG
 
 In **Diagram** or **Railway**, click **Сохранить PNG** (Save PNG) and choose a file in the VS Code Save dialog. The entire selected machine is exported, not just the visible viewport: pan and zoom do not affect the PNG. Railway preserves Snake / Straighten, optimization and the current theme. Very large diagrams are scaled down to at most 8192 pixels per side and 24 million pixels total, without cropping. Source files are not changed and no network requests are made; export is unavailable in Source and for invalid diagrams.
