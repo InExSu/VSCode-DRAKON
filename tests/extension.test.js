@@ -156,7 +156,12 @@ test('migration: new Marketplace and registry IDs are disjoint from legacy, lock
   const manifest=require('../package.json'),lock=require('../package-lock.json');
   assert.equal(manifest.name,'vscode-drakon-railway-petri-model-checker');
   assert.equal(manifest.publisher,'InExSu');
-  assert.equal(manifest.version,'0.9.0');
+  // The identity was introduced in 0.9.0, but later stable releases
+  // must keep it. The exact requested version is enforced by release
+  // guards, while this regression test checks the migration's floor.
+  assert.match(manifest.version,/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/);
+  const [major,minor]=manifest.version.split('.').map(BigInt);
+  assert.ok(major>0n||minor>=9n,'New extension identity starts at version 0.9.0');
   assert.equal(lock.name,manifest.name);assert.equal(lock.version,manifest.version);
   assert.equal(lock.packages[''].name,manifest.name);assert.equal(lock.packages[''].version,manifest.version);
   const types=manifest.contributes.customEditors.map(e=>e.viewType);
