@@ -61,3 +61,12 @@ test('DSL hierarchy uses the same bounded contract and exact child source; inval
  const h2=await resolveHierarchy(root,undefined,()=>undefined,text,parse(text,'.dsl'));
  assert.ok(Object.values(h2.machines.fulfillment.calls).find(x=>x.label==='stock').error);
 });
+
+test('validated sibling model contract stays in host and identifies selected child analysis',async t=>{
+ const {dir,root,diagram}=await setup(t),source=await fs.readFile(root,'utf8'),h=await resolveHierarchy(root,diagram,()=>undefined,source);
+ const entry=h.machines.fulfillment;assert.equal(entry.logicContract.initialMode,'NEW');
+ assert.equal(entry.logicContract.inputs.available,'bool');assert.ok(entry.logicContract.rules['Товар зарезервирован?']);
+ assert.ok(!Object.hasOwn(JSON.parse(JSON.stringify(entry)),'logicContract'),'contract is not marshalled into the webview');
+ const r=require('../src/logic-analysis').analyzeLogic(entry.sourceText,{contract:entry.logicContract});
+ assert.equal(r.profile,'modes');assert.equal(r.entry,'NEW');assert.equal(r.nodeCount,5);
+});

@@ -12,7 +12,7 @@ function makeHtml(webview,media,nonce,joinPath) {
 <body><header class="toolbar"><div class="title"><strong id="title">Схема ДРАКОН</strong><span>Только просмотр · <span id="location"></span></span></div><div class="controls" aria-label="Режим и масштаб">
 <div class="view-switch" role="group" aria-label="Показать"><button id="diagram-view" aria-pressed="true" title="Diagram">Схема</button><button id="railway-view" aria-pressed="false" title="Railway">Железная дорога</button><button id="json-view" aria-pressed="false" title="Source">Исходник</button></div>
 <button id="focus-parent" hidden>← Родитель</button><label class="theme-label"><span>Тема</span><select id="theme" aria-label="Тема диаграммы"><option value="auto">Авто</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
-<button id="minus" aria-label="Уменьшить" title="Уменьшить">−</button><button id="reset" aria-label="Вернуть 100%" title="Вернуть 100%">100%</button><button id="plus" aria-label="Увеличить" title="Увеличить">+</button><button id="fit-view" title="Fit">Вписать</button><button id="save-png" title="Сохранить выбранную диаграмму целиком" disabled>Сохранить PNG</button><button id="home" aria-label="В начало" title="В начало / Home">⌂</button></div></header>
+<button id="minus" aria-label="Уменьшить" title="Уменьшить">−</button><button id="reset" aria-label="Вернуть 100%" title="Вернуть 100%">100%</button><button id="plus" aria-label="Увеличить" title="Увеличить">+</button><button id="fit-view" title="Fit">Вписать</button><button id="save-png" title="Сохранить выбранную диаграмму целиком" disabled>Сохранить PNG</button><button id="logic-analysis" title="Статическая проверка выбранной машины, без исполнения кода" aria-controls="logic-panel" aria-pressed="false" disabled>Анализ логики</button><button id="home" aria-label="В начало" title="В начало / Home">⌂</button></div></header>
 <section id="warning" role="status" hidden></section><details id="notes" hidden><summary>Описание и подсказки</summary><div id="notes-body"></div></details>
 <div id="viewport"><main id="area" aria-label="Схема ДРАКОН"></main>
 <section id="hierarchy" aria-label="Дочерние схемы" hidden></section>
@@ -21,7 +21,11 @@ function makeHtml(webview,media,nonce,joinPath) {
 <div class="railway-main"><div class="railway-map"><svg id="railway-svg" aria-label="Карта железной дороги"><g id="railway-world"></g></svg><div id="railway-error" role="alert" hidden></div></div>
 <aside><h2>Диспетчерская</h2><div id="railway-summary"></div><small id="railway-legend" aria-label="Легенда"></small><h3 id="railway-selection">Выберите станцию или рельсы</h3><div id="railway-details"></div><div id="railway-calls"></div></aside></div></section>
 <pre id="source-text" aria-label="Исходник, только просмотр" tabindex="0" hidden></pre>
-<section id="message" role="status" aria-live="polite">Загрузка схемы…</section></div>
+<section id="message" role="status" aria-live="polite">Загрузка схемы…</section>
+<section id="logic-panel" aria-label="Анализ логики" hidden>
+<header class="logic-heading"><strong id="logic-title">Анализ логики</strong><button id="logic-close" aria-label="Закрыть анализ логики">Закрыть</button></header>
+<div class="logic-body"><p id="logic-summary" role="status" aria-live="polite"></p><div id="logic-findings"></div><details id="logic-limits" open><summary>Границы проверки</summary><ul id="logic-limit-list"></ul></details></div>
+</section></div>
 <footer><span id="footer-help">Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама</span><span id="status">Ожидание</span></footer>
 <script nonce="${nonce}" src="${widget}"></script><script nonce="${nonce}" src="${railwayLayout}"></script><script nonce="${nonce}" src="${railwayView}"></script><script nonce="${nonce}" src="${script}"></script></body></html>`;
 }

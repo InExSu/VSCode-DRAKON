@@ -56,6 +56,9 @@ async function resolveHierarchy(rootPath,rootDiagram,buffer=()=>undefined,rootSo
     let model;
     try{model=JSON.parse(await read(name+'.model.json'));}
     catch(e){entry.error='Модель '+name+': '+e.message;return;}
+    // Static analyzer may use only the same bounded sibling contract.
+    // Keep it in the extension host, out of the webview document payload.
+    Object.defineProperty(entry,'logicContract',{value:{initialMode:model.initialMode,inputs:model.inputs,rules:model.rules},enumerable:false});
     const calls=object(model.calls)?model.calls:{};
     if(entry.graph?.profile==='modes'){
       if(entry.graph.nodes.some(n=>n.id===model.initialMode)){entry.graph.entry=[model.initialMode];entry.graph.note='Initial mode from sibling model contract; calls are structural, not executed.';}

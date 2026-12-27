@@ -6,6 +6,7 @@ const {makeHtml} = require('./html');
 const {parse:parseRailway} = require('./railway-graph');
 const {resolveHierarchy} = require('./hierarchy');
 const {decodePng,savePngFile}=require('./png');
+const {analyzeLogic}=require('./logic-analysis');
 
 function activate(context) {
   const provider = new DrakonPreviewProvider(context.extensionUri);
@@ -21,7 +22,7 @@ class DrakonPreviewProvider {
     const {webview} = panel;
     const media = vscode.Uri.joinPath(this.extensionUri,'media');
     webview.options = {enableScripts:true,localResourceRoots:[media],enableCommandUris:false};
-    let disposed = false, ready = false, revision = 0, timer, savingPng=false;
+    let disposed = false, ready = false, revision = 0, timer, savingPng=false, analysisSnapshot;
     const same = uri => uri.toString() === document.uri.toString();
     const subscriptions = [];
     const related=uri=>document.uri.fsPath&&uri.scheme==='file'&&uri.fsPath&&require('node:path').dirname(uri.fsPath)===require('node:path').dirname(document.uri.fsPath)&&/(?:\.drakon(?:\.json)?|\.dsl|\.model\.json|[\\/]hierarchy\.json)$/.test(uri.fsPath);
@@ -46,6 +47,7 @@ class DrakonPreviewProvider {
         },sourceText,graph);}catch(e){hierarchy={error:e.message};}
       }
       if(disposed||version!==revision)return;
+      analysisSnapshot={revision:version,sourceText,dsl,hierarchy};
       void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText,dsl,railwayError,graph}
         : {type:'document',revision:version,diagram,sourceText,hierarchy,graph,dsl,railwayError})).catch(()=>{});
     };
@@ -86,9 +88,24 @@ class DrakonPreviewProvider {
       }catch(e){result.error=e.message;}
       finally{savingPng=false;if(!disposed)void Promise.resolve(webview.postMessage(result)).catch(()=>{});}
     }
+    function analyzeSelected(message){
+      // The button selects only a machine already present in the current
+      // document snapshot. The message contains no paths, source or code.
+      if(!ready||disposed||!analysisSnapshot||message.revision!==revision||message.revision!==analysisSnapshot.revision||
+        !Number.isSafeInteger(message.requestId)||message.requestId<=0||Object.keys(message).some(k=>!['type','requestId','revision','machine'].includes(k)))return;
+      const {hierarchy,sourceText,dsl}=analysisSnapshot;
+      const root=message.machine===null;
+      if(!root&&(typeof message.machine!=='string'||!hierarchy?.machines||!Object.hasOwn(hierarchy.machines,message.machine)))return;
+      const entry=hierarchy?.machines?.[root?hierarchy?.root:message.machine];
+      let report;
+      try{report=analyzeLogic(root?sourceText:entry?.sourceText,{dsl,contract:entry?.logicContract});}
+      catch(e){report={status:'unsupported',profile:'unknown',title:'Схема',entry:null,nodeCount:0,edgeCount:0,findings:[{level:'unknown',code:'analysis-error',text:'Не удалось завершить анализ: '+String(e.message).slice(0,200),refs:[]}],omitted:0,limitations:['Отсутствие замечаний не доказывает правильность программы.']};}
+      if(!disposed&&message.revision===revision)void Promise.resolve(webview.postMessage({type:'logicResult',revision:message.revision,requestId:message.requestId,machine:message.machine,report})).catch(()=>{});
+    }
     subscriptions.push(webview.onDidReceiveMessage(message=>{
       if (message?.type === 'ready') { ready = true; refresh(); }
       else if(message?.type==='savePng')void exportPng(message);
+      else if(message?.type==='analyzeLogic')analyzeSelected(message);
       // No source writes, execution, URLs, clipboard or arbitrary commands.
     }));
     subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{

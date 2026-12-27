@@ -78,6 +78,9 @@ async function execute(op,value){
       else{await input.fill(value);await input.press('Enter');}
       return requestId;
     }
+    case 'logic':await frame.locator('#logic-analysis').click();return true;
+    case 'logicClose':await frame.locator('#logic-close').click();return true;
+    case 'logicReport':return frame.locator('#logic-panel').evaluate(el=>({hidden:el.hidden,state:el.dataset.state,title:el.querySelector('#logic-title').textContent,summary:el.querySelector('#logic-summary').textContent,codes:[...el.querySelectorAll('[data-code]')].map(n=>n.dataset.code),text:el.querySelector('#logic-findings').textContent}));
     case 'pngStatus':return frame.locator('#save-png').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#status').textContent}));
     case 'railBands':return Number(await frame.locator('#railway-svg').getAttribute('data-bands'));
     case 'location':return frame.locator('#location').textContent();
