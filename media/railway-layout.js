@@ -6,7 +6,7 @@
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.RailwayLayout=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
- const W=170,H=52,PX=265,PY=130,M=70,BAND_GAP=70;
+ const W=170,H=52,PX=265,PY=130,M=70,BAND_GAP=70,LANE_GAP=18;
  function layout(graph,width,wrapped,order=null){
   const rank=new Map(),row=new Map(),rows=new Map(),out=new Map();
   for(const edge of graph.edges){if(!out.has(edge.from))out.set(edge.from,[]);out.get(edge.from).push(edge.to);}
@@ -28,11 +28,48 @@
    const display=dir===1?local:columns-1-local;
    positions.set(n.id,{x:M+display*PX,y:bandY[band]+row.get(n.id)*PY,rank:col,row:row.get(n.id),band,dir});
   }
-  const right=M+(columns-1)*PX+W,extent={w:wrapped?Math.max(390,right+M):Math.max(390,140+maxRank*PX+180),h:wrapped?Math.max(260,y-BAND_GAP+50):Math.max(260,180+Math.max(0,...rows.values())*PY)};
-  const crossings=new Map(),wrapOffsets=new Map();
-  for(const [i,e] of graph.edges.entries()){const a=positions.get(e.from),b=positions.get(e.to);if(a&&b&&b.band===a.band+1&&b.rank===a.rank+1){const list=crossings.get(a.band)||[];list.push(i);crossings.set(a.band,list);}}
-  for(const list of crossings.values())list.forEach((i,j)=>wrapOffsets.set(i,list.length===1?24:12+(j%5)*8));
-  return {positions,extent,columns,bands,right,wrapOffsets};
+  let left=M,right=M+(columns-1)*PX+W;
+  const extent={w:wrapped?Math.max(390,right+M):Math.max(390,140+maxRank*PX+180),h:wrapped?Math.max(260,y-BAND_GAP+50):Math.max(260,180+Math.max(0,...rows.values())*PY)};
+  const wrapOffsets=new Map(),pairCounts=new Map();
+  const pairKey=(a,b)=>JSON.stringify([a,b].sort());
+  for(const e of graph.edges){const key=pairKey(e.from,e.to);pairCounts.set(key,(pairCounts.get(key)||0)+1);}
+  const uniqueEdges=new Set(graph.edges.flatMap((e,i)=>pairCounts.get(pairKey(e.from,e.to))===1?[i]:[]));
+  // Color overlapping vertical gutter intervals into separate lanes. Reuse
+  // a lane only after its previous vertical segment has ended. The 18px
+  // centerline gap leaves 15px clear between nominal 3px tracks.
+  if(wrapped){
+   const gutters=new Map([[1,[]],[-1,[]]]);
+   for(const [i,e] of graph.edges.entries()){
+    const a=positions.get(e.from),b=positions.get(e.to);if(!a||!b)continue;
+    const nextBand=b.band===a.band+1&&b.rank===a.rank+1;
+    if(!nextBand&&a.band===b.band){
+     if(b.rank===a.rank+1||a.row===b.row||a.rank===b.rank&&Math.abs(a.row-b.row)===1&&uniqueEdges.has(i))continue;
+    }
+    const off=12+(i%5)*8;
+    const start=nextBand?a.y+H/2:a.y+H+off,end=nextBand?b.y+H/2:b.y-off-10;
+    gutters.get(a.dir).push({i,lo:Math.min(start,end),hi:Math.max(start,end)});
+   }
+   const margins=new Map([[1,M],[-1,M]]);
+   for(const [dir,list] of gutters){
+    const ends=[];
+    for(const track of list.sort((a,b)=>a.lo-b.lo||a.hi-b.hi||a.i-b.i)){
+     let lane=ends.findIndex(end=>end+LANE_GAP<track.lo);
+     if(lane<0)lane=ends.length;
+     ends[lane]=track.hi;track.lane=lane;
+    }
+    for(const track of list){
+     const shared=track.lane!==0||list.some(other=>other.lane!==0&&other.lo<=track.hi+LANE_GAP&&other.hi+LANE_GAP>=track.lo);
+     const offset=(shared?12:24)+track.lane*LANE_GAP;wrapOffsets.set(track.i,offset);
+     margins.set(dir,Math.max(margins.get(dir),offset+18));
+    }
+   }
+   // Crowded maps can require more gutter than the nominal margin. Keep
+   // the full routes inside the map instead of clipping outer tracks.
+   const shift=margins.get(-1)-M;
+   if(shift){for(const p of positions.values())p.x+=shift;left+=shift;right+=shift;}
+   extent.w=Math.max(390,right+margins.get(1));
+  }
+  return {positions,extent,columns,bands,left,right,wrapOffsets,uniqueEdges};
  }
  function route(a,b,index,geometry,wrapped){
   if(!a||!b)return null;
@@ -42,6 +79,13 @@
   }
   const ay=a.y+H/2,by=b.y+H/2,off=12+(index%5)*8;
   const edgePoint=(p,dir,gap=0)=>dir===1?p.x+W+gap:p.x-gap;
+  // Adjacent stations in the same column have an empty vertical gap.
+  // Route directly through that gap instead of detouring to the outer
+  // gutter and back. For non-adjacent rows retain the obstacle-safe route.
+  if(a.band===b.band&&a.rank===b.rank&&Math.abs(a.row-b.row)===1&&geometry.uniqueEdges.has(index)){
+   const down=b.row>a.row,sx=a.x+W/2,sy=down?a.y+H:a.y,ty=down?b.y:b.y+H;
+   return {d:'M'+sx+' '+sy+' V'+ty,labelX:sx+18,labelY:(sy+ty)/2};
+  }
   if(a.band===b.band&&b.rank===a.rank+1){
    const sx=edgePoint(a,a.dir),ex=edgePoint(b,-a.dir),mid=(sx+ex)/2;
    return {d:'M'+sx+' '+ay+' C'+mid+' '+ay+' '+mid+' '+by+' '+ex+' '+by,labelX:mid,labelY:(ay+by)/2-10};
@@ -49,7 +93,7 @@
   if(b.band===a.band+1&&b.rank===a.rank+1){
    // Last column joins the first column of the next, reversed band on
    // its outer side. Both ports face this gutter; direction follows source→target.
-   const sx=edgePoint(a,a.dir),ex=edgePoint(b,a.dir),gutterOffset=geometry.wrapOffsets.get(index)??24,gx=a.dir===1?geometry.right+gutterOffset:M-gutterOffset;
+   const sx=edgePoint(a,a.dir),ex=edgePoint(b,a.dir),gutterOffset=geometry.wrapOffsets.get(index)??24,gx=a.dir===1?geometry.right+gutterOffset:geometry.left-gutterOffset;
    return {d:'M'+sx+' '+ay+' H'+gx+' V'+by+' H'+ex,labelX:gx,labelY:(ay+by)/2-7};
   }
   if(a.rank===b.rank&&a.row===b.row&&a.band===b.band){
@@ -65,7 +109,7 @@
   // General cross-row/cross-band route through an outer track gutter.
   // Horizontal segments use empty row channels; vertical segments are outside all cards.
   const sx=a.x+W/2,ex=b.x+W/2,sy=a.y+H,ty=b.y,startY=sy+off,endY=b.y-off-10;
-  const dir=a.dir,gx=dir===1?geometry.right+off:M-off;
+  const dir=a.dir,gutterOffset=geometry.wrapOffsets.get(index)??24,gx=dir===1?geometry.right+gutterOffset:geometry.left-gutterOffset;
   return {d:'M'+sx+' '+sy+' V'+startY+' H'+gx+' V'+endY+' H'+ex+' V'+ty,labelX:gx,labelY:(startY+endY)/2-6};
  }
  // Compute geometry of the actual SVG paths. Cubic segments are flattened
@@ -169,5 +213,5 @@
   for(const rank of [...groups.keys()].sort((a,b)=>a-b)){for(let i=0;i<groups.get(rank).length-1&&budget>0;i++){const order=clone(bestOrder),ids=order.get(rank);[ids[i],ids[i+1]]=[ids[i+1],ids[i]];attempt(order);}}
   return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
  }
- return {layout,route,measure,optimize,polyline,W,H,PX,PY};
+ return {layout,route,measure,optimize,polyline,W,H,PX,PY,LANE_GAP};
 });

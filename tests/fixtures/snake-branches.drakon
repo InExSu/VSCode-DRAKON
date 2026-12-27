@@ -1,0 +1,165 @@
+{
+  "type": "drakon",
+  "name": "Маршрут обработки",
+  "style": "",
+  "items": {
+    "1": {
+      "type": "end",
+      "style": ""
+    },
+    "2": {
+      "type": "header",
+      "style": "",
+      "content": "Узел 2"
+    },
+    "3": {
+      "type": "branch",
+      "branchId": 0,
+      "style": "",
+      "content": "Узел 3",
+      "one": "10"
+    },
+    "4": {
+      "type": "branch",
+      "branchId": 1,
+      "style": "",
+      "content": "Узел 4",
+      "one": "11"
+    },
+    "5": {
+      "type": "branch",
+      "branchId": 2,
+      "style": "",
+      "content": "Узел 5",
+      "one": "50"
+    },
+    "6": {
+      "type": "branch",
+      "branchId": 3,
+      "style": "",
+      "content": "Узел 6",
+      "one": "13"
+    },
+    "7": {
+      "type": "branch",
+      "branchId": 4,
+      "style": "",
+      "content": "Узел 7",
+      "one": "14"
+    },
+    "10": {
+      "type": "question",
+      "style": "",
+      "content": "Узел 10",
+      "flag1": 1,
+      "one": "20",
+      "two": "30"
+    },
+    "11": {
+      "type": "question",
+      "style": "",
+      "content": "Узел 11",
+      "flag1": 1,
+      "one": "21",
+      "two": "31"
+    },
+    "12": {
+      "type": "question",
+      "style": "",
+      "content": "Узел 12",
+      "flag1": 1,
+      "one": "22",
+      "two": "32"
+    },
+    "13": {
+      "type": "question",
+      "style": "",
+      "content": "Узел 13",
+      "flag1": 1,
+      "one": "23",
+      "two": "33"
+    },
+    "14": {
+      "type": "question",
+      "style": "",
+      "content": "Узел 14",
+      "flag1": 1,
+      "one": "24",
+      "two": "34"
+    },
+    "20": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 20",
+      "one": "30"
+    },
+    "21": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 21",
+      "one": "31"
+    },
+    "22": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 22",
+      "one": "32"
+    },
+    "23": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 23",
+      "one": "33"
+    },
+    "24": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 24",
+      "one": "34"
+    },
+    "30": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 30",
+      "one": "4"
+    },
+    "31": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 31",
+      "one": "5"
+    },
+    "32": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 32",
+      "one": "6"
+    },
+    "33": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 33",
+      "one": "7"
+    },
+    "34": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 34",
+      "one": "1"
+    },
+    "50": {
+      "type": "question",
+      "style": "",
+      "content": "Узел 50",
+      "flag1": 1,
+      "one": "51",
+      "two": "12"
+    },
+    "51": {
+      "type": "action",
+      "style": "",
+      "content": "Узел 51",
+      "one": "12"
+    }
+  }
+}
