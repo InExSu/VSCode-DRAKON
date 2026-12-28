@@ -29,7 +29,7 @@ function makeRailwayProgrammingHtml(webview,media,nonce,joinPath){
 <h3>Светофоры текущей станции</h3><ul id="rp-signals"></ul><details><summary>Фактическая трасса</summary><ol id="rp-trace"></ol></details>
 <button id="rp-check">Анализ логики</button><section id="rp-analysis" hidden><h3>Model checking</h3><p id="rp-report"></p><ol id="rp-findings"></ol><button id="rp-clear">Закрыть анализ</button></section>
 
-</aside></main><footer>? — развилка с несколькими исходящими рельсами, флаг — конец, колокольчик — обычная станция, домик — начало с одним выходом; зелёный — единственный разрешённый рельс для события; красный — запрещённый или неоднозначный; серый — не из текущей станции. Фиолетовый — выбранный контрпример, золотой — текущая станция, синий — пройденный путь; тонкий пунктир — выноска подписи, не рельс.</footer>
+</aside></main><footer>Домик — состояние (включая развилку, начало и конец); паровоз — явно заданное действие на рельсе, а не отдельное состояние; зелёный — единственный разрешённый рельс для события; красный — запрещённый или неоднозначный; серый — не из текущей станции. Фиолетовый — выбранный контрпример, золотой — текущая станция, синий — пройденный путь; тонкий пунктир — выноска подписи, не рельс.</footer>
 <script nonce="${nonce}" src="${local('railway-programming-engine.js')}"></script><script nonce="${nonce}" src="${local('railway-layout.js')}"></script><script nonce="${nonce}" src="${local('railway-raster.js')}"></script><script nonce="${nonce}" src="${local('railway-programming-diagram.js')}"></script><script nonce="${nonce}" src="${local('railway-programming-view.js')}"></script></body></html>`;
 }
 function createRailwayProgrammingProvider(vscode,extensionUri){
