@@ -212,7 +212,7 @@ test('action projection does not hide explicit calls, loop markers, branch point
 
 test('action locomotives touch true rail points and do not change any route, in both layouts',()=>{
  const {projectActions,decorateTracks,optimize,polyline}=require('../media/railway-layout');
- const source=parse(fs.readFileSync(path.join(__dirname,'fixtures','converging-flow.drakon'),'utf8'),'.drakon'),g=projectActions(source).graph;
+ const source=parse(fs.readFileSync(path.join(__dirname,'fixtures','converging-flow.drakon'),'utf8'),'.drakon'),g={...projectActions(source).graph,compact:true};
  for(const wrapped of [false,true]){
   const geometry=optimize(g,1300,wrapped).geometry,decor=decorateTracks(g,geometry,wrapped);let count=0;
   for(const [i,r] of decor.entries()){
@@ -225,9 +225,28 @@ test('action locomotives touch true rail points and do not change any route, in 
     assert.ok(p.slice(1).some((b,k)=>onSegment(contact,p[k],b)),'contact on actual path');
     const wheel=r.train.wheels[j];assert.ok(Math.abs(Math.hypot(wheel.cx-contact[0],wheel.cy-contact[1])-wheel.r)<1e-6);
    }
-   for(const a of geometry.positions.values()){const b=r.train.bounds;assert.ok(b[2]<a.x||b[0]>a.x+W||b[3]<a.y||b[1]>a.y+H,'locomotive outside every station allocation');}
+   for(const a of geometry.positions.values()){const b=r.train.bounds;assert.ok(b[2]<a.x||b[0]>a.x+(geometry.nodeWidth??W)||b[3]<a.y||b[1]>a.y+H,'locomotive outside every station allocation');}
   }
   assert.ok(count>0);if(!wrapped)assert.equal(count,8);
   assert.deepEqual(decor,decorateTracks(g,geometry,wrapped));
  }
+});
+
+test('compact houses receive each route directly at their contour, and the converging example shrinks without crossings',()=>{
+ const {projectActions,optimize,polyline}=require('../media/railway-layout');
+ const source=parse(fs.readFileSync(path.join(__dirname,'fixtures','converging-flow.drakon'),'utf8'),'.drakon'),oldView=projectActions(source).graph;
+ const g={...oldView,compact:true},r=optimize(g,1300,false),old=optimize(oldView,1300,false);
+ assert.equal(r.after.crossings,0);assert.equal(r.after.overlap,0);assert.equal(r.after.stations,0);
+ assert.ok(r.geometry.extent.w<old.geometry.extent.w*.8);
+ for(const wrapped of [false,true]){
+  const q=optimize(g,1300,wrapped).geometry,half=q.nodeWidth/2;
+  for(const [i,e] of g.edges.entries()){
+   const a=q.positions.get(e.from),b=q.positions.get(e.to),p=polyline(route(a,b,i,q,wrapped).d);
+   for(const [point,n] of [[p[0],a],[p.at(-1),b]]){
+    const x=point[0]-n.x,y=point[1]-n.y,side=Math.abs(Math.abs(x-half)-16)<.001&&y>=13-.001&&y<=26+.001,topBottom=Math.abs(x-half)<.001&&(Math.abs(y)<.001||Math.abs(y-26)<.001);
+    assert.ok(side||topBottom,'real endpoint on the house outline: '+JSON.stringify([x,y]));
+   }
+  }
+ }
+ assert.deepEqual(g.edges,oldView.edges);assert.deepEqual(g.nodes,oldView.nodes);
 });

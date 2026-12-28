@@ -890,10 +890,14 @@ async function run(){
     const compactSymbols=await page.locator('#railway-world .compact-node').evaluateAll(es=>es.map(e=>({id:e.dataset.id,baseline:+e.dataset.baseline,house:e.classList.contains('station'),visibleCard:getComputedStyle(e.querySelector('.compact-hit')).stroke!=='none'||getComputedStyle(e.querySelector('.compact-hit')).fill!=='none',bases:[...e.querySelectorAll('.compact-local-track')].map(p=>p.getAttribute('d'))})));
     assert.deepEqual(await page.locator("#railway-world .compact-glyph").evaluateAll(es=>[...new Set(es.map(e=>e.dataset.symbol))]),["station"],"questions and endpoints use the house role too");
     assert.equal(compactSymbols.length,16);assert.ok(compactSymbols.every(x=>x.baseline===26&&!x.visibleCard));
-    assert.ok(compactSymbols.filter(x=>x.house).every(x=>x.bases.some(d=>d.includes('V26'))));
+    assert.ok(compactSymbols.every(x=>x.bases.length===0),'no perpendicular inner station connectors');
+    const directPorts=await page.locator('#railway-world').evaluate(world=>{
+     const nodes=new Map([...world.querySelectorAll('.compact-node')].map(e=>[e.dataset.id,{x:+e.dataset.x,y:+e.dataset.y,width:+e.querySelector('.compact-hit').getAttribute('width')}]));
+     return [...world.querySelectorAll('.edge')].every(e=>{const p=e.querySelector('.track');return [[p.getPointAtLength(0),nodes.get(e.dataset.from)],[p.getPointAtLength(p.getTotalLength()),nodes.get(e.dataset.to)]].every(([v,n])=>{const x=v.x-n.x,y=v.y-n.y,half=n.width/2;return Math.abs(Math.abs(x-half)-16)<.05&&y>=12.95&&y<=26.05||Math.abs(x-half)<.05&&(Math.abs(y)<.05||Math.abs(y-26)<.05);});});
+    });assert.ok(directPorts,'all tracks meet direct house contour ports');
     const trains=await page.locator('#railway-world .action-train').evaluateAll(es=>es.map(e=>({contacts:JSON.parse(e.dataset.contacts),circles:[...e.querySelectorAll('circle')].map(c=>[+c.getAttribute('cx'),+c.getAttribute('cy'),+c.getAttribute('r')]),d:e.parentElement.querySelector('.track').getAttribute('d')})));
     assert.equal(trains.length,8);for(const t of trains)for(const [i,c] of t.contacts.entries())assert.ok(Math.abs(Math.hypot(t.circles[i][0]-c[0],t.circles[i][1]-c[1])-t.circles[i][2])<1e-6);
-    const compactPng=await exportPng('railway');assert.notDeepEqual(compactPng.bytes,optimizedLight.bytes);
+    const compactPng=await exportPng('railway');assert.notDeepEqual(compactPng.bytes,optimizedLight.bytes);assert.ok(compactPng.info.w<optimizedLight.info.w*.8,'compact full PNG actually shrinks');
     await page.locator('#theme').selectOption('dark');const compactDark=await exportPng('railway');assert.notDeepEqual(compactDark.bytes,compactPng.bytes);await page.locator('#theme').selectOption('light');
     await page.locator('#railway-wrap').click();assert.equal(await page.locator('#railway-world .action-caption').count(),8);assert.equal(await page.locator('#railway-world .node').count(),16);
     await page.locator('#railway-wrap').click();await page.locator('#railway-optimize').click();await actionToggle.click();

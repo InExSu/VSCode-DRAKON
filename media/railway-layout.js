@@ -43,9 +43,11 @@
   const shown=e.label.includes(' — ')?e.label.split(' — ').at(-1):e.label;
   return shown.length>15?shown.slice(0,14)+'…':shown;
  };
- const columnPitch=graph=>Math.max(PX,...graph.edges.filter(e=>e.caption).map(e=>W+[...railText(e)].length*7+24));
+ const nodeWidth=graph=>graph.compact?104:W;
+ const functionNode=n=>n.kind==='call'||n.kind==='step'&&['action','insertion','simpleinput','simpleoutput','input','output','process','shelf','timer','pause','ctrlstart','ctrlend'].includes(n.details?.[0]);
+ const columnPitch=graph=>graph.compact?Math.max(175,...graph.edges.filter(e=>e.caption).map(e=>40+[...railText(e)].length*7+36)):Math.max(PX,...graph.edges.filter(e=>e.caption).map(e=>W+[...railText(e)].length*7+24));
  function layout(graph,width,wrapped,order=null,columnOverride=null){
-  const pitch=columnPitch(graph);
+  const pitch=columnPitch(graph),W=nodeWidth(graph);
   const rank=new Map(),row=new Map(),rows=new Map(),out=new Map();
   for(const edge of graph.edges){if(!out.has(edge.from))out.set(edge.from,[]);out.get(edge.from).push(edge.to);}
   for(const id of graph.entry)rank.set(id,0);
@@ -114,14 +116,15 @@
    if(shift){for(const p of positions.values())p.x+=shift;left+=shift;right+=shift;}
    extent.w=Math.max(390,right+margins.get(1));
   }
-  return {positions,extent,columns,maxColumns,bands,left,right,wrapOffsets,uniqueEdges,declaredRanks};
+  return {positions,extent,columns,maxColumns,bands,left,right,wrapOffsets,uniqueEdges,declaredRanks,nodeWidth:W,compact:Boolean(graph.compact),functions:graph.compact?new Set(graph.nodes.filter(functionNode).map(n=>positions.get(n.id))):null};
  }
- function route(a,b,index,geometry,wrapped){
+ function rawRoute(a,b,index,geometry,wrapped){
+  const W=geometry.nodeWidth??170;
   if(!a||!b)return null;
   if(geometry.routes)return geometry.routes[index];
   if(!wrapped){
    const endX=b.x,startX=a.x+W,mid=(startX+endX)/2,back=b.x<=a.x,off=45+(index%4)*9;
-   return {d:back?'M'+(a.x+80)+' '+(a.y+H)+' V'+(a.y+H+off)+' H'+(b.x-22)+' V'+(b.y+25)+' H'+endX:'M'+startX+' '+(a.y+25)+' C'+mid+' '+(a.y+25)+' '+mid+' '+(b.y+25)+' '+endX+' '+(b.y+25),labelX:back?b.x-22:mid,labelY:back?a.y+50+off:(a.y+b.y)/2+14};
+   return {d:back?'M'+(a.x+(geometry.compact?W/2:80))+' '+(a.y+H)+' V'+(a.y+H+off)+' H'+(b.x-22)+' V'+(b.y+25)+' H'+endX:'M'+startX+' '+(a.y+25)+' C'+mid+' '+(a.y+25)+' '+mid+' '+(b.y+25)+' '+endX+' '+(b.y+25),labelX:back?b.x-22:mid,labelY:back?a.y+50+off:(a.y+b.y)/2+14};
   }
   const ay=a.y+H/2,by=b.y+H/2,off=12+(index%5)*8;
   const edgePoint=(p,dir,gap=0)=>dir===1?p.x+W+gap:p.x-gap;
@@ -157,6 +160,39 @@
   const sx=a.x+W/2,ex=b.x+W/2,sy=a.y+H,ty=b.y,startY=sy+off,endY=b.y-off-10;
   const dir=a.dir,gutterOffset=geometry.wrapOffsets.get(index)??24,gx=dir===1?geometry.right+gutterOffset:geometry.left-gutterOffset;
   return {d:'M'+sx+' '+sy+' V'+startY+' H'+gx+' V'+endY+' H'+ex+' V'+ty,labelX:gx,labelY:(startY+endY)/2-6};
+ }
+ // Compact rails meet the actual station outline directly. The
+ // virtual allocation is only for routing/label space; no inner stub or
+ // right-angle funnel is drawn. Preserve interior routing and exact IDs.
+ function directCompactRoute(r,a,b,geometry){
+  const width=geometry.nodeWidth,cx=width/2;
+  const port=(p,v)=>{
+   const x=v[0]-p.x,y=v[1]-p.y,fn=geometry.functions?.has(p);
+   if(Math.abs(y)<.001)return [p.x+cx+(fn?8:0),p.y+(fn?5:0)];
+   if(Math.abs(y-H)<.001)return [p.x+cx,p.y+H/2];
+   const left=x<width/2,half=fn?20:16,py=fn?26:Math.abs(y-25)<.01||Math.abs(y-26)<.01?26:Math.max(13,Math.min(26,y));
+   return [p.x+cx+(left?-half:half),p.y+py];
+  };
+  const tokens=r.d.match(/[MLCHV]|-?\d+(?:\.\d+)?/g),commands=[];let x=0,y=0;
+  for(let i=0;i<tokens.length;){
+   const op=tokens[i++],n=op==='C'?6:op==='H'||op==='V'?1:2,v=tokens.slice(i,i+n).map(Number);i+=n;
+   if(op==='H')x=v[0];else if(op==='V')y=v[0];else [x,y]=v.slice(-2);commands.push({op,v,end:[x,y]});
+  }
+  const first=commands[0].end,last=commands.at(-1).end,start=port(a,first),end=port(b,last),fmt=p=>p.map(n=>+n.toFixed(3)).join(' ');
+  let d='M'+fmt(start);
+  for(let i=1;i<commands.length;i++){
+   const {op,v,end:oldEnd}=commands[i],final=i===commands.length-1,target=final?end:oldEnd;
+   if(op==='C'){
+    const c1=v.slice(0,2),c2=v.slice(2,4);
+    if(i===1){c1[0]+=start[0]-first[0];c1[1]+=start[1]-first[1];}
+    if(final){c2[0]+=end[0]-last[0];c2[1]+=end[1]-last[1];}
+    d+=' C'+fmt(c1)+' '+fmt(c2)+' '+fmt(target);
+   }else d+=' L'+fmt(target);
+  }
+  return {...r,d,bendCount:(r.d.match(/[HV]/g)||[]).length};
+ }
+ function route(a,b,index,geometry,wrapped){
+  const r=rawRoute(a,b,index,geometry,wrapped);return r&&geometry.compact?directCompactRoute(r,a,b,geometry):r;
  }
  // Only non-increasing BFS ranks need a direction cue. Same-rank links
  // are ambiguous under row reordering, including self loops. The natural
@@ -220,15 +256,15 @@
  }
  function measure(graph,geometry,wrapped){
   let crossings=0,overlap=0,stations=0,labels=0,bends=0,length=0;
-  const rects=[...geometry.positions].map(([id,p])=>({id,rect:[p.x,p.y,p.x+W,p.y+H]}));
+  const rects=[...geometry.positions].map(([id,p])=>({id,rect:[p.x,p.y,p.x+(geometry.nodeWidth??W),p.y+H]}));
   const paths=graph.edges.map((e,i)=>{
    const r=route(geometry.positions.get(e.from),geometry.positions.get(e.to),i,geometry,wrapped),p=polyline(r.d);
    const text=railText(e);
    // Conservative nominal text bounds, independent of installed system font.
    const w=[...text].length*7+4,label=text?[r.labelX-w/2,r.labelY-12,r.labelX+w/2,r.labelY+4]:null;
    const seg=p.slice(1).map((b,j)=>[p[j],b]);
-   length+=seg.reduce((n,[a,b])=>n+dist(a,b),0);bends+=(r.d.match(/[HV]/g)||[]).length;
-   for(const {rect} of rects){if(seg.some(([a,b])=>hitsRect(a,b,rect)))stations++;if(label&&intersects(label,rect))labels++;}
+   length+=seg.reduce((n,[a,b])=>n+dist(a,b),0);bends+=r.bendCount??(r.d.match(/[HV]/g)||[]).length;
+   for(const {id,rect} of rects){if((!geometry.compact||id!==e.from&&id!==e.to)&&seg.some(([a,b])=>hitsRect(a,b,rect)))stations++;if(label&&intersects(label,rect))labels++;}
    return {e,p,seg,label};
   });
   for(let i=0;i<paths.length;i++)for(let j=0;j<i;j++){
@@ -254,7 +290,7 @@
  // first incoming edge and drawing all longer routes backwards over it.
  function layeredFlow(graph,original){
   if(graph.profile!=='flow'||graph.entry.length!==1||graph.nodes.length>64||graph.edges.length>96||original.declaredRanks.size!==graph.nodes.length)return null;
-  const pitch=columnPitch(graph);
+  const pitch=columnPitch(graph),W=nodeWidth(graph),PY=graph.compact?104:130;
   const rank=new Map(graph.nodes.map(n=>[n.id,0])),incoming=new Map(graph.nodes.map(n=>[n.id,0])),out=new Map(graph.nodes.map(n=>[n.id,[]]));
   for(const [i,e] of graph.edges.entries()){incoming.set(e.to,incoming.get(e.to)+1);out.get(e.from).push({to:e.to,i});}
   const queue=graph.nodes.filter(n=>incoming.get(n.id)===0).map(n=>n.id);
@@ -287,7 +323,7 @@
   const ports=(side)=>{
    const groups=new Map(),offsets=new Map();
    for(const [i,chain] of chains.entries()){const key=side==='start'?chain[0]:chain.at(-1),near=side==='start'?chain[1]:chain.at(-2);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({i,y:all.get(near).y});}
-   for(const list of groups.values()){list.sort((a,b)=>a.y-b.y||a.i-b.i);const spacing=Math.min(18,(H-12)/Math.max(1,list.length-1));for(const [j,{i}] of list.entries())offsets.set(i,(j-(list.length-1)/2)*spacing);}
+   for(const list of groups.values()){list.sort((a,b)=>a.y-b.y||a.i-b.i);const spacing=graph.compact?Math.min(6,12/Math.max(1,list.length-1)):Math.min(18,(H-12)/Math.max(1,list.length-1));for(const [j,{i}] of list.entries())offsets.set(i,graph.compact?(j-(list.length-1))*spacing:(j-(list.length-1)/2)*spacing);}
    return offsets;
   };
   const start=ports('start'),end=ports('end');
@@ -298,20 +334,43 @@
    const [u,v]=anchors;return {d,labelX:(u[0]+v[0])/2,labelY:(u[1]+v[1])/2-10};
   });
   const columns=cols.length,extent={w:Math.max(390,2*M+(columns-1)*pitch+W),h:Math.max(260,180+Math.max(...cols.map(c=>c.length))*PY)};
-  return {...original,positions,routes,extent,columns,maxColumns:columns,bands:1,left:M,right:M+(columns-1)*pitch+W};
+  return {...original,positions,routes,extent,columns,maxColumns:columns,bands:1,left:M,right:M+(columns-1)*pitch+W,functions:graph.compact?new Set(graph.nodes.filter(functionNode).map(n=>positions.get(n.id))):null};
  }
  // Put a small locomotive on two actual points of an action rail. A
  // deterministic search rejects card, line, and label collisions. Where
  // there is insufficient space, keep the readable action caption alone.
  function decorateTracks(graph,geometry,wrapped){
   const routes=graph.edges.map((e,i)=>route(geometry.positions.get(e.from),geometry.positions.get(e.to),i,geometry,wrapped));
-  if(!graph.edges.some(e=>e.caption)||graph.nodes.length>100||graph.edges.length>120)return routes;
+  if((!geometry.compact&&!graph.edges.some(e=>e.caption))||graph.nodes.length>100||graph.edges.length>120)return routes;
   const paths=routes.map(r=>polyline(r.d)),segments=paths.map(p=>p.slice(1).map((v,j)=>[p[j],v]));
-  const cards=[...geometry.positions.values()].map(p=>[p.x,p.y,p.x+W,p.y+H]);
+  const cards=[...geometry.positions.values()].map(p=>[p.x,p.y,p.x+(geometry.nodeWidth??W),p.y+H]);
   const labelBox=(text,x,y)=>[x-([...text].length*7+4)/2,y-12,x+([...text].length*7+4)/2,y+4];
-  const occupied=routes.map((r,i)=>!graph.edges[i].caption&&railText(graph.edges[i])?labelBox(railText(graph.edges[i]),r.labelX,r.labelY):null).filter(Boolean);
+  const occupied=[],parallel=new Map();
+  for(const [i,e] of graph.edges.entries()){const key=JSON.stringify([e.from,e.to]);if(!parallel.has(key))parallel.set(key,[]);parallel.get(key).push(i);}
+  const sidePreference=new Map();
+  for(const indices of parallel.values())if(indices.length===2){
+   indices.sort((a,b)=>paths[a][0][1]-paths[b][0][1]||paths[a].at(-1)[1]-paths[b].at(-1)[1]||a-b);
+   sidePreference.set(indices[0],-1);sidePreference.set(indices[1],1);
+  }
+  // Label ordinary guarded tracks individually too, so two close Yes/No
+  // paths retain readable captions on opposite sides when needed.
+  const adjusted=routes.map((r,i)=>{
+   const e=graph.edges[i],text=railText(e);if(e.caption||!text)return r;
+   const candidates=[];
+   const stride=Math.max(1,Math.ceil(segments[i].length/32));
+   for(const [a,b] of segments[i].filter((_,j)=>j%stride===0||j===segments[i].length-1)){
+    for(const fraction of [.25,.5,.75]){
+     const x=a[0]+(b[0]-a[0])*fraction,y=a[1]+(b[1]-a[1])*fraction;
+     for(const dy of [-9,16,-20,27])candidates.push({x,y:y+dy,score:Math.hypot(x-r.labelX,y+dy-r.labelY)+Math.abs(dy)*.25+(sidePreference.has(i)&&Math.sign(dy)!==sidePreference.get(i)?1000:0)});
+    }
+   }
+   candidates.sort((a,b)=>a.score-b.score);
+   const fits=c=>{const box=labelBox(text,c.x,c.y);return !cards.some(c=>intersects(box,c))&&!occupied.some(c=>intersects(box,c))&&!segments.some(track=>track.some(([p,q])=>hitsRect(p,q,box)));};
+   const chosen=candidates.find(fits)??{x:r.labelX,y:r.labelY};occupied.push(labelBox(text,chosen.x,chosen.y));
+   return {...r,labelX:chosen.x,labelY:chosen.y};
+  });
   const fmt=p=>p.map(x=>+x.toFixed(3)).join(' ');
-  return routes.map((r,i)=>{
+  return adjusted.map((r,i)=>{
    const e=graph.edges[i];if(!e.caption)return r;
    const points=paths[i],lengths=[0];for(let j=1;j<points.length;j++)lengths.push(lengths.at(-1)+dist(points[j-1],points[j]));
    const length=lengths.at(-1),pointAt=t=>{
@@ -378,5 +437,5 @@
   }
   return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
  }
- return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,projectActions,railText,decorateTracks,W,H,PX,PY,LANE_GAP};
+ return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,projectActions,railText,decorateTracks,functionNode,W,H,PX,PY,LANE_GAP};
 });
