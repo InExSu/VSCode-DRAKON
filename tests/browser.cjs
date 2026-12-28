@@ -136,6 +136,7 @@ async function checkRailwayProgramming(browser,checked){
   assert.deepEqual([full.info.w,full.info.h],(await page.locator('#rp-map').getAttribute('viewBox')).split(' ').slice(2).map(Number));assert.ok(full.info.colors['114,188,255']>10,'visited blue pixels');
   assert.ok(full.info.colors['14,26,33']>1000,'dark background');
   await page.setViewportSize({width:520,height:700});
+  const hint=await page.locator('#rp-mouse-hint').boundingBox(),dispatchHeading=await page.locator('aside h2').boundingBox();assert.ok(hint.y+hint.height<=dispatchHeading.y,'mouse hint above dispatcher at narrow width');assert.equal(await page.locator('aside').getByText(/Ctrl\+колесо/).count(),0);
   const zoom=()=>page.locator('#rp-zoom-reset').textContent(),viewMetrics=()=>page.locator('.rp-map').evaluate(e=>({x:e.scrollLeft,y:e.scrollTop,w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,box:document.querySelector('#rp-map').getAttribute('viewBox')}));
   const beforeZoom=await evidence(),canonicalBox=(await viewMetrics()).box;
   assert.equal(await zoom(),'100%');await page.locator('#rp-zoom-plus').click();assert.equal(await zoom(),'125%');await page.locator('#rp-zoom-plus').click();assert.equal(await zoom(),'156%');await page.locator('#rp-zoom-plus').click();assert.equal(await zoom(),'195%');
@@ -143,15 +144,19 @@ async function checkRailwayProgramming(browser,checked){
   await page.locator('#rp-prev').click();await page.locator('#rp-next').click();assert.deepEqual(await evidence(),beforeZoom);assert.equal(await zoom(),'195%');assert.deepEqual(await viewMetrics(),initialPan,'step rerender preserves viewport');
   await page.locator('#rp-theme').selectOption('light');await page.locator('#rp-theme').selectOption('dark');assert.deepEqual(await viewMetrics(),initialPan);
   const rect=await page.locator('.rp-map').boundingBox();await page.mouse.move(rect.x+180,rect.y+100);await page.mouse.down();await page.mouse.move(rect.x+130,rect.y+70,{steps:5});await page.mouse.up();const dragged=await viewMetrics();assert.ok(dragged.x>initialPan.x&&dragged.y>initialPan.y,'drag pans in both axes');
-  await page.mouse.wheel(0,60);const scrolledDown=await viewMetrics();assert.ok(scrolledDown.y>dragged.y);assert.equal(await zoom(),'195%');
-  await page.keyboard.down('Shift');await page.mouse.wheel(0,60);await page.keyboard.up('Shift');const scrolledRight=await viewMetrics();assert.ok(scrolledRight.x>scrolledDown.x);assert.equal(await zoom(),'195%');
+  await page.mouse.wheel(0,60);await page.waitForFunction(()=>document.querySelector('#rp-zoom-reset').textContent==='150%');const scrolledDown=await viewMetrics();assert.equal((await viewMetrics()).box,canonicalBox);
+  await page.keyboard.down('Shift');await page.mouse.wheel(0,60);await page.keyboard.up('Shift');const scrolledRight=await viewMetrics();assert.ok(scrolledRight.x>scrolledDown.x);assert.equal(await zoom(),'150%');
   await page.keyboard.down('Control');await page.mouse.wheel(0,-60);await page.keyboard.up('Control');await page.waitForFunction(()=>document.querySelector('#rp-zoom-reset').textContent==='200%');
+  // Small trackpad deltas accumulate into one level; aside wheel does not zoom.
+  await page.locator('.rp-map').evaluate(e=>{for(let i=0;i<4;i++)e.dispatchEvent(new WheelEvent('wheel',{deltaY:-6,bubbles:true,cancelable:true}));});assert.equal(await zoom(),'250%');
+  await page.locator('.rp-map').evaluate(e=>e.dispatchEvent(new WheelEvent('wheel',{deltaY:60,bubbles:true,cancelable:true})));assert.equal(await zoom(),'200%');
+  const aside=await page.locator('aside').boundingBox();await page.mouse.move(aside.x+20,aside.y+30);await page.mouse.wheel(0,100);assert.equal(await zoom(),'200%');
   const scrolled=await exportRp();assert.ok(scrolled.info.w>520&&scrolled.bytes.equals(full.bytes),'full map PNG is independent of viewport scroll and zoom');
   await page.locator('#rp-zoom-minus').click();assert.equal(await zoom(),'160%');await page.locator('#rp-zoom-reset').click();assert.equal(await zoom(),'100%');await page.locator('#rp-zoom-fit').click();assert.ok(parseInt(await zoom(),10)<100);
   assert.equal((await viewMetrics()).box,canonicalBox);assert.deepEqual(await evidence(),beforeZoom);
   await page.setViewportSize({width:1500,height:900});await page.waitForFunction(()=>{const e=document.querySelector('.rp-map'),box=document.querySelector('#rp-map').viewBox.baseVal,z=Math.max(2500,Math.min(10000,Math.round(10000*Math.min((e.clientWidth-40)/box.width,(e.clientHeight-40)/box.height))));return document.querySelector('#rp-zoom-reset').textContent===Math.round(z/100)+'%';});
   console.log('RP fit wide',await zoom(),JSON.stringify(await viewMetrics()));await page.locator('#rp-zoom-reset').click();assert.equal(await zoom(),'100%');
-  checked('Railway Programming native-style +/-/100%/Fit, Ctrl-wheel zoom, scroll, Shift-wheel horizontal, drag and step/theme/resize preservation');
+  checked('Railway Programming native-style +/-/100%/Fit, plain/Ctrl-wheel zoom, small trackpad accumulation, Shift-wheel horizontal, drag and step/theme/resize preservation');
   await page.setViewportSize({width:1500,height:900});
   const preserved=await evidence();await page.locator('#rp-open-source').click();assert.deepEqual(await page.evaluate(()=>hostMessages.at(-1)),{type:'openSource',revision:1});assert.deepEqual(await evidence(),preserved);
   checked('Railway Programming PNG captures complete current map and state independent of viewport; source button selects same revision');

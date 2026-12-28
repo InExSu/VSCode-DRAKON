@@ -17,3 +17,5 @@ aside{width:330px;max-width:45%;overflow:auto;padding:12px;background:var(--pane
 
 
 header .rp-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap}header #rp-graph[aria-pressed=true]{opacity:1;border-color:var(--current);font-weight:600}
+
+.rp-map-hint{margin:0;padding:4px 12px;color:var(--muted);background:var(--panel);font-size:11px;line-height:1.35;overflow-wrap:anywhere}

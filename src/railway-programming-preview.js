@@ -19,10 +19,11 @@ function makeRailwayProgrammingHtml(webview,media,nonce,joinPath){
 <body>
 <header><div><strong id="rp-title">Railway Programming</strong><small>Конечная модель · только просмотр</small></div>
 <div class="rp-controls"><button id="rp-graph" aria-pressed="true" disabled title="Текущая схема">Схема ЖД</button><button id="rp-open-source" disabled>Код исходный</button><button id="rp-png" disabled>PNG</button><button id="rp-svg" disabled>SVG</button><div class="rp-zoom-controls" role="group" aria-label="Масштаб"><button id="rp-zoom-minus" aria-label="Уменьшить" disabled>−</button><button id="rp-zoom-reset" aria-label="Вернуть 100%" title="Вернуть 100%" disabled>100%</button><button id="rp-zoom-plus" aria-label="Увеличить" disabled>+</button><button id="rp-zoom-fit" disabled>Вписать</button></div><label>Тема <select id="rp-theme"><option value="auto">Авто</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label></div></header>
+<p id="rp-mouse-hint" class="rp-map-hint">Колесо / Ctrl+колесо — масштаб · Shift+колесо — по горизонтали · перетаскивание — панорама</p>
 <p id="rp-error" role="alert" hidden></p><p id="rp-status" role="status" aria-live="polite">Загрузка…</p>
 <main id="rp-main" hidden><section class="rp-map" aria-label="Панорама схемы" tabindex="0"><div id="rp-sheet"><svg id="rp-map" role="img" aria-label="Железная дорога исполняемой модели"></svg></div></section>
 <aside><h2>Диспетчерская</h2><label>Событие <select id="rp-event"></select></label><button id="rp-dispatch">Отправить</button>
-<p class="rp-muted">Отправка события в локальную модель, не во внешнюю систему. Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама. Масштаб не влияет на состояние.</p>
+<p class="rp-muted">Отправка события в локальную модель, не во внешнюю систему.</p>
 <div class="rp-controls"><button id="rp-prev">← Назад</button><button id="rp-next">Вперёд →</button><button id="rp-reset">Сначала</button></div>
 <div id="rp-step" aria-live="polite"></div><pre id="rp-state"></pre>
 <h3>Светофоры текущей станции</h3><ul id="rp-signals"></ul><details><summary>Фактическая трасса</summary><ol id="rp-trace"></ol></details>
