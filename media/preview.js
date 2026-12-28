@@ -163,19 +163,26 @@
   const railZoomLabel=scale=>scale<.01?'<1%':Math.round(scale*100)+'%';
   const railway=createRailwayView({onNavigate:id=>setFocus([...focus,id]),onBack:()=>setFocus(focus.slice(0,-1)),onZoomChanged:scale=>{if(viewMode==='railway')byId('reset').textContent=railZoomLabel(scale);}});
   const petriPanel=byId('petri-conversion-panel'),petriView=createPetriView(petriPanel),petriInput=byId('petri-input');
-  let petriKey,petriRequest=0,petriMachine=null,petriSerial=0,petriVariants=[];
-  function clearPetri(){
-    petriView.hide();petriKey=undefined;petriVariants=[];
-    byId('petri-input-label').hidden=true;byId('petri-projection-details').hidden=true;
+  let petriKey,petriRequest=0,petriMachine=null,petriSerial=0,petriVariants=[],petriProjection=null,petriDisplayedKey,previousPetriView='diagram';
+  const petriButton=byId('petri-view');
+  function petriCapability(status,reason){
+    const message=status==='ready'?'Открыть проверенную конечную проекцию Петри':status==='loading'?'Проверяю формальный контракт…':'Сеть Петри недоступна: '+(reason||'нет поддерживаемой формальной модели');
+    petriButton.disabled=status!=='ready';petriButton.dataset.support=status;petriButton.title=message;byId('petri-control').title=message;byId('petri-support').textContent=message;
   }
+  function clearPetriView(){petriView.hide();petriDisplayedKey=undefined;petriVariants=[];byId('petri-input-label').hidden=true;byId('petri-projection-details').hidden=true;}
+  function invalidatePetri(){clearPetriView();petriKey=undefined;petriProjection=null;petriCapability('loading');}
+  function leaveUnsupportedPetri(){if(viewMode==='petri'){viewMode=previousPetriView==='diagram'&&dsl?'railway':previousPetriView;updateView();}}
   function refreshPetri(loc){
-    if(viewMode!=='petri'){if(petriKey!==undefined)clearPetri();return;}
-    if(renderedRevision<0)return;
-    const key=JSON.stringify([renderedRevision,loc.key]);if(petriKey===key)return;
-    clearPetri();petriKey=key;petriMachine=loc.path.length?loc.trail.at(-1):null;
-    byId('petri-error').hidden=true;byId('petri-title').textContent='Сеть Петри · преобразование';
-    byId('petri-status').textContent='Проверяю формальный контракт...';byId('petri-status').dataset.state='loading';
-    api.postMessage({type:'projectPetri',requestId:++petriRequest,revision:renderedRevision,machine:petriMachine});
+    if(renderedRevision<0){petriCapability('loading');return;}
+    const key=JSON.stringify([renderedRevision,loc.key]);if(petriKey!==key){
+      clearPetriView();petriProjection=null;petriKey=key;petriMachine=loc.path.length?loc.trail.at(-1):null;
+      petriCapability('loading');
+      byId('petri-error').hidden=true;byId('petri-title').textContent='Сеть Петри · преобразование';
+      byId('petri-status').textContent='Проверяю формальный контракт...';byId('petri-status').dataset.state='loading';
+      api.postMessage({type:'projectPetri',requestId:++petriRequest,revision:renderedRevision,machine:petriMachine});
+    }
+    if(viewMode!=='petri'){if(petriDisplayedKey!==undefined)clearPetriView();return;}
+    if(petriProjection&&petriProjection.status==='ready'&&petriDisplayedKey!==key){petriDisplayedKey=key;showPetriProjection(petriProjection);}
   }
   function choosePetri(){
     const v=petriVariants[Number(petriInput.value)];if(!v)return;
@@ -185,7 +192,7 @@
   }
   petriInput.onchange=choosePetri;
   function showPetriProjection(p){
-    if(p.status!=='ready'||!p.variants?.length){petriView.load({revision:++petriSerial,error:p.reason||'Нет полной формальной модели. Ресурсы и синхронизация не выводятся из рисунка.'});return;}
+    if(p.status!=='ready'||!p.variants?.length)return;
     petriVariants=p.variants;
     petriInput.replaceChildren(...petriVariants.map((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=JSON.stringify(v.input);return o;}));
     byId('petri-input-label').hidden=false;petriInput.value='0';choosePetri();
@@ -333,7 +340,7 @@
       while (pending) {
         const doc = pending; pending = undefined;
         if (doc.revision <= renderedRevision) continue;
-        railway.setWitness(null);if(petriKey!==undefined)clearPetri();
+        railway.setWitness(null);invalidatePetri();
         renderedRevision = doc.revision;
         const wasDsl=dsl;dsl=Boolean(doc.dsl);document.body.dataset.sourceFormat=dsl?'dsl':'native';
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;
@@ -383,7 +390,7 @@
   }
   enable(false);
   applyTheme(); updateView();
-  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['petri-view','petri'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
+  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['petri-view','petri'],['json-view','json']])byId(id).addEventListener('click',()=>{if(mode==='petri'){if(petriButton.disabled)return;previousPetriView=viewMode;}viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
   openSourceButton.addEventListener('click',()=>{if(!openSourceButton.disabled){const loc=location();api.postMessage({type:'openSource',revision:renderedRevision,machine:loc.path.length?loc.trail.at(-1):null});}});
   byId('focus-parent').addEventListener('click',()=>setFocus(focus.slice(0,-1),true));
   themeSelect.addEventListener('change',()=>{themeMode=themeSelect.value;applyTheme();});
@@ -452,7 +459,11 @@
   window.addEventListener('message',event=>{
     const doc=event.data;
     if(doc?.type==='petriProjection'){
-      if(viewMode==='petri'&&doc.requestId===petriRequest&&doc.revision===renderedRevision&&doc.machine===petriMachine&&doc.projection)showPetriProjection(doc.projection);
+      if(doc.requestId===petriRequest&&doc.revision===renderedRevision&&doc.machine===petriMachine&&doc.projection){
+        petriProjection=doc.projection;
+        if(petriProjection.status==='ready'&&petriProjection.variants?.length){petriCapability('ready');refreshPetri(location());}
+        else{petriCapability('unsupported',petriProjection.reason);clearPetriView();leaveUnsupportedPetri();}
+      }
       return;
     }
     if(doc?.type==='logicResult'){

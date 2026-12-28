@@ -81,6 +81,7 @@ async function run(){
     await ui.call('diagram');
     await until(async()=>!await ui.call('sourceVisible'),'diagram reopened');
     assert.equal(await fs.readFile(pathname,'utf8'),before,'diagram/JSON toggle did not write');
+    await until(async()=>{const p=await ui.call('petriCapability');return p.disabled&&p.state==='unsupported'&&p.title.includes('недоступна');},'unsupported plain native Petri button disabled');
     console.log('DESKTOP OK custom editor and actual canvas, JSON roundtrip, no writes');
 
     async function atomicReplace(value){
@@ -278,7 +279,7 @@ async function run(){
     await ui.call('logic');await until(async()=> (await ui.call('modelReport')).state==='complete','correct model completes exhaustive finite check');
     assert.equal(await fs.readFile(finiteFile,'utf8'),finiteSource);assert.equal(await fs.readFile(finiteModel,'utf8'),JSON.stringify(repaired));
     console.log('DESKTOP OK real sibling finite model, replayed witness on exact rails, optimize/Snake, model external change clears stale trace and repaired model completes');
-    await ui.call('logicClose');await ui.call('petriProjection');
+    await ui.call('logicClose');await until(async()=>!(await ui.call('petriCapability')).disabled,'supported DSL Petri capability');await ui.call('petriProjection');
     await until(async()=> (await ui.call('petriState')).state==='ready','selected formal DSL projects into Petri');
     await ui.call('petriInput','1');assert.match(await ui.call('petriRefs'),/C2 · DONE.*reserved":true/);
     await ui.call('petriStep');await until(async()=> (await ui.call('petriState')).steps===1,'projected DSL first step');
@@ -288,7 +289,7 @@ async function run(){
     await ui.call('json');assert.equal(await ui.call('source'),finiteSource);
     const nativeExample=path.join(work,'finite-order.drakon'),nativeExampleSource=await fs.readFile(path.join(ext.extensionPath,'examples/finite/finite-order.drakon'),'utf8');
     await fs.writeFile(nativeExample,nativeExampleSource);await vscode.commands.executeCommand('vscode.open',vscode.Uri.file(nativeExample));await activePreview(vscode.Uri.file(nativeExample));await ui.call('findNative','Проверка заказа');
-    await ui.call('petriProjection');await until(async()=> (await ui.call('petriState')).state==='ready','public native example projects using sibling model');
+    await until(async()=>!(await ui.call('petriCapability')).disabled,'supported native Petri capability');await ui.call('petriProjection');await until(async()=> (await ui.call('petriState')).state==='ready','public native example projects using sibling model');
     await ui.call('petriInput','0');await ui.call('petriStep');await until(async()=> (await ui.call('petriState')).state==='completed','native refusal input terminal marking');
     assert.match(await ui.call('petriRefs'),/C1 · REFUSED/);assert.equal(await fs.readFile(nativeExample,'utf8'),nativeExampleSource);
     console.log('DESKTOP OK DRAKON Petri button opens actual public native/DSL examples, input variants, exact final and source unchanged');

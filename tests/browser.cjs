@@ -505,7 +505,7 @@ async function run(){
     assert.equal(await page.evaluate(()=>window.pwned),undefined);
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);
-    assert.deepEqual(await page.evaluate(()=>window.hostMessages),[{type:'ready'}]);
+    assert.deepEqual(await page.evaluate(()=>window.hostMessages.filter(m=>m.type!=='projectPetri')),[{type:'ready'}]);assert.ok((await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='projectPetri'))).every(m=>Object.keys(m).sort().join(',')==='machine,requestId,revision,type'));
     checked('No navigation, execution, extra host messages or outbound requests');
     await page.setViewportSize({width:800,height:650});
     await page.waitForFunction(()=>document.querySelector('#area canvas').width<=800);
@@ -644,7 +644,7 @@ async function run(){
     assert.equal(await page.locator('#railway-world .edge').count(),doubleGraph.edges.length);
     checked('Parallel guarded tracks remain distinct and keyboard selectable');
 
-    assert.deepEqual(unexpected,[]);assert.deepEqual(await page.evaluate(()=>window.hostMessages),[{type:'ready'}]);
+    assert.deepEqual(unexpected,[]);assert.deepEqual(await page.evaluate(()=>window.hostMessages.filter(m=>m.type!=='projectPetri')),[{type:'ready'}]);assert.ok((await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='projectPetri'))).every(m=>Object.keys(m).sort().join(',')==='machine,requestId,revision,type'));
     // PNG is generated from the complete selected machine, independent of
     // view zoom/pan; decode the actual bytes emitted by the webview.
     const neutral=fixture('snake-branches'),neutralGraph=parseRailway(neutral,'.drakon'),neutralDiagram=parseDiagram(neutral);
@@ -902,33 +902,38 @@ async function run(){
     await page.waitForFunction(()=>!document.querySelectorAll('.witness-track').length);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),modelSource);
     checked('Finite model counterexample shows exact source routes and steps, distinct themes, zoom/wrap/optimization persist, clear and new revision remove it');
-    await page.getByRole('button',{name:'Сеть Петри',exact:true}).click();
-    await page.waitForFunction(()=>window.hostMessages.some(m=>m.type==='projectPetri'));
-    const project=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='projectPetri').at(-1));
-    assert.deepEqual(Object.keys(project).sort(),['machine','requestId','revision','type']);
+    const petriButton=page.getByRole('button',{name:'Сеть Петри',exact:true});assert.ok(await petriButton.isDisabled());
+    await page.waitForFunction(r=>window.hostMessages.some(m=>m.type==='projectPetri'&&m.revision===r),rev);
+    const project=await page.evaluate(r=>window.hostMessages.filter(m=>m.type==='projectPetri'&&m.revision===r).at(-1),rev);
+    assert.deepEqual(Object.keys(project).sort(),['machine','requestId','revision','type']);assert.match(await petriButton.getAttribute('title'),/Проверяю/);
     const projection=require('../src/petri-projection').projectPetri(modelSource,{dsl:true,contract});
     await send({type:'petriProjection',revision:project.revision,requestId:project.requestId,machine:project.machine,projection});
+    await page.waitForFunction(()=>!document.querySelector('#petri-view').disabled);await petriButton.click();
     await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='ready');
     assert.equal(await page.locator('#petri-input option').count(),2);
-    await page.locator('#petri-input').selectOption('1');
-    assert.match(await page.locator('#petri-projection-refs').textContent(),/C2 · DONE.*reserved":false/);
+    await page.locator('#petri-input').selectOption('1');assert.match(await page.locator('#petri-projection-refs').textContent(),/C2 · DONE.*reserved":false/);
     if(process.env.PETRI_PROJECTION_SCREENSHOT)await page.screenshot({path:process.env.PETRI_PROJECTION_SCREENSHOT});
-    await page.getByRole('button',{name:'Шаг',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='1');
-    await page.locator('#petri-play').click();
-    await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='completed');
-    assert.equal(await page.locator('#petri-status').getAttribute('data-steps'),'2');
-    assert.match(await page.locator('#petri-marking').textContent(),/DONE.*Configuration: C2 ×1/);
-    await page.getByRole('button',{name:'Исходник',exact:true}).click();
-    assert.equal(await page.locator('#source-text').textContent(),modelSource);
-    await page.getByRole('button',{name:'Сеть Петри',exact:true}).click();
-    await page.waitForFunction(n=>window.hostMessages.filter(m=>m.type==='projectPetri').at(-1).requestId>n,project.requestId);
-    const newest=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='projectPetri').at(-1));
-    await send({type:'petriProjection',revision:project.revision,requestId:project.requestId,machine:project.machine,projection});
-    assert.equal(await page.locator('#petri-status').getAttribute('data-state'),'loading');
+    await page.getByRole('button',{name:'Шаг',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.steps==='1');
+    await page.locator('#petri-play').click();await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='completed');
+    assert.equal(await page.locator('#petri-status').getAttribute('data-steps'),'2');assert.match(await page.locator('#petri-marking').textContent(),/DONE.*Configuration: C2 ×1/);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),modelSource);
+    await petriButton.click();await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='ready');assert.equal(await page.evaluate(r=>window.hostMessages.filter(m=>m.type==='projectPetri'&&m.revision===r).length,rev),1,'cached projection reused within same document revision');
+    // While the active view refreshes, the old projection is disabled;
+    // stale replies cannot enable the button for the new revision.
+    await send({type:'document',revision:++rev,dsl:true,sourceText:modelSource,graph:modelGraph});await page.waitForFunction(r=>window.hostMessages.some(m=>m.type==='projectPetri'&&m.revision===r),rev);assert.ok(await petriButton.isDisabled());
+    const newest=await page.evaluate(r=>window.hostMessages.filter(m=>m.type==='projectPetri'&&m.revision===r).at(-1),rev);
+    await send({type:'petriProjection',revision:project.revision,requestId:project.requestId,machine:project.machine,projection});assert.ok(await petriButton.isDisabled());
     await send({type:'petriProjection',revision:newest.revision,requestId:newest.requestId,machine:newest.machine,projection:{status:'unsupported',reason:'Нет формального контракта'}});
-    await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='unknown');assert.equal(await page.locator('#petri-map [data-id]').count(),0);assert.match(await page.locator('#petri-error').textContent(),/Нет формального контракта/);
-    checked('DRAKON Petri button projects selected formal inputs, real model steps, exact final marking, source and stale/unsupported handling');
+    await page.waitForFunction(()=>document.querySelector('#petri-view').dataset.support==='unsupported');assert.ok(await petriButton.isDisabled());assert.match(await petriButton.getAttribute('title'),/Нет формального контракта/);assert.ok(await page.locator('#petri-conversion-panel').isHidden());
+    // Recover on a new supported revision; no manual click can enable an unsupported projection.
+    await send({type:'document',revision:++rev,dsl:true,sourceText:modelSource,graph:modelGraph});await page.waitForFunction(r=>window.hostMessages.some(m=>m.type==='projectPetri'&&m.revision===r),rev);
+    const recovered=await page.evaluate(r=>window.hostMessages.filter(m=>m.type==='projectPetri'&&m.revision===r).at(-1),rev);
+    await send({type:'petriProjection',revision:recovered.revision,requestId:recovered.requestId,machine:recovered.machine,projection});await page.waitForFunction(()=>!document.querySelector('#petri-view').disabled);await petriButton.click();await page.waitForFunction(()=>document.querySelector('#petri-status').dataset.state==='ready');
+    // Invalid native source is not considered a supported Petri profile.
+    await send({type:'document',revision:++rev,sourceText:'{',error:'Invalid JSON'});await page.waitForFunction(r=>window.hostMessages.some(m=>m.type==='projectPetri'&&m.revision===r),rev);
+    const invalid=await page.evaluate(r=>window.hostMessages.filter(m=>m.type==='projectPetri'&&m.revision===r).at(-1),rev),invalidProjection=require('../src/petri-projection').projectPetri('{',{});
+    assert.equal(invalidProjection.status,'unsupported');await send({type:'petriProjection',revision:invalid.revision,requestId:invalid.requestId,machine:invalid.machine,projection:invalidProjection});await page.waitForFunction(()=>document.querySelector('#petri-view').dataset.support==='unsupported');assert.ok(await petriButton.isDisabled());
+    checked('DRAKON Petri capability preflight disables loading/unsupported, cache, stale rejection, active fallback, recovery and exact final marking');
 
 
 
