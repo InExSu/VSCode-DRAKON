@@ -95,7 +95,7 @@ async function checkRailwayProgramming(browser,checked){
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.route('**/*',r=>{
    const url=r.request().url();if(url===ORIGIN+'/rp')return r.fulfill({contentType:'text/html',body:view});
-   for(const f of ['railway-programming-engine.js','railway-programming-view.js','railway-programming.css','railway-layout.js','railway-raster.js'])if(url===ORIGIN+'/media/'+f)return r.fulfill({contentType:f.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,'media',f))});
+   for(const f of ['railway-programming-engine.js','railway-programming-diagram.js','railway-programming-view.js','railway-programming.css','railway-layout.js','railway-raster.js'])if(url===ORIGIN+'/media/'+f)return r.fulfill({contentType:f.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,'media',f))});
    unexpected.push(url);return r.abort();
   });
   await page.addInitScript(()=>{window.hostMessages=[];window.acquireVsCodeApi=()=>({postMessage:m=>hostMessages.push(m)});});
@@ -132,7 +132,8 @@ async function checkRailwayProgramming(browser,checked){
    return {bytes,info};
   }
   await page.locator('#rp-theme').selectOption('dark');const full=await exportRp();
-  assert.ok(full.info.colors['255,220,108']>10,'current station gold pixels');assert.ok(full.info.colors['114,188,255']>10,'visited blue pixels');
+  assert.ok(full.info.colors['255,220,108']>10,'current station gold pixels');
+  assert.deepEqual([full.info.w,full.info.h],(await page.locator('#rp-map').getAttribute('viewBox')).split(' ').slice(2).map(Number));assert.ok(full.info.colors['114,188,255']>10,'visited blue pixels');
   assert.ok(full.info.colors['14,26,33']>1000,'dark background');
   await page.setViewportSize({width:520,height:700});await page.locator('.rp-map').evaluate(e=>{e.scrollLeft=240;e.scrollTop=120;});
   const scrolled=await exportRp();assert.ok(scrolled.info.w>520&&scrolled.bytes.equals(full.bytes),'full map PNG is independent of viewport scroll');
@@ -145,6 +146,12 @@ async function checkRailwayProgramming(browser,checked){
   assert.equal((await evidence()).station,'depot');await event('reserve');
   assert.equal(await page.locator('[data-track="paid"]').getAttribute('data-signal'),'ambiguous');assert.equal(await page.locator('[data-track="duplicateRoute"]').getAttribute('data-signal'),'ambiguous');
   assert.notEqual(await page.locator('[data-track="duplicateRoute"] path').first().getAttribute('d'),await page.locator('[data-track="cancelReserved"] path').first().getAttribute('d'));
+  // Check actual SVG bounding rectangles, not a text-width heuristic.
+  const collisions=await page.locator('#rp-map').evaluate(map=>{
+   const stations=[...map.querySelectorAll('.rp-station > rect')].map(e=>e.getBoundingClientRect()),labels=[...map.querySelectorAll('.rp-label,.rp-symbol:not(.rp-station .rp-symbol),.rp-signal')];
+   const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+   return labels.filter(e=>stations.some(r=>overlaps(r,e.getBoundingClientRect()))).map(e=>[e.closest('[data-track]')?.dataset.track,e.textContent,e.getAttribute('data-symbol')]);
+  });assert.deepEqual(collisions,[],'real glyphs, signals and labels clear station bodies');
   if(process.env.RP_SIGNAL_SCREENSHOT)await page.screenshot({path:process.env.RP_SIGNAL_SCREENSHOT});
   await event('paid');assert.match(await page.locator('#rp-step').textContent(),/ambiguous/);assert.equal((await evidence()).station,'reserved');assert.deepEqual((await evidence()).effects,[]);
   await page.locator('#rp-check').click();assert.match(await page.locator('#rp-report').textContent(),/^violation/);
@@ -152,13 +159,24 @@ async function checkRailwayProgramming(browser,checked){
   assert.equal((await evidence()).station,'depot');assert.deepEqual(await page.locator('.rp-track.witness').evaluateAll(es=>es.map(e=>e.dataset.track)),['reserve','bad']);assert.equal(await page.locator('.rp-station.failure').getAttribute('data-station'),'end');
   await page.locator('#rp-next').click();await page.locator('#rp-next').click();assert.equal((await evidence()).station,'end');assert.equal((await evidence()).data.paid,false);
   await page.locator('#rp-theme').selectOption('light');const witnessPng=await exportRp();assert.ok(witnessPng.info.colors['132,28,175']>10,'witness purple preserved');assert.ok(witnessPng.info.colors['234,241,239']>1000,'light background');
+  assert.ok(await page.locator('#rp-map [data-symbol="station"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="depot"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="terminal"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="guard"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="action"]').count()>0);
+  await page.locator('#rp-svg').click();const svgRequest=await page.evaluate(()=>hostMessages.at(-1));assert.equal(svgRequest.type,'saveSvg');assert.equal(svgRequest.at,2);assert.equal(svgRequest.theme,'light');
+  const svgText=require('../src/railway-programming-preview').buildSvgFrame(JSON.stringify(modified),svgRequest).toString();
+  assert.equal(await page.locator('#rp-map').evaluate((live,text)=>{
+    const expected=new DOMParser().parseFromString(text,'image/svg+xml').documentElement;
+    const norm=e=>[e.localName,[...e.attributes].filter(a=>!['id','xmlns'].includes(a.name)).map(a=>[a.name,a.value]).sort(),e.children.length?[...e.children].map(norm):e.textContent];
+    return JSON.stringify(norm(live))===JSON.stringify(norm(expected));
+  },svgText),true,'full SVG snapshot is exactly the visible scene including model checker witness, icons, state and paths');
+  assert.deepEqual([witnessPng.info.w,witnessPng.info.h],(await page.locator('#rp-map').getAttribute('viewBox')).split(' ').slice(2).map(Number));
+  await page.evaluate(id=>window.postMessage({type:'svgSaved',requestId:id,ok:true},'*'),svgRequest.requestId);
+  await page.waitForFunction(()=>document.querySelector('#rp-svg').dataset.exportState==='saved');
   if(process.env.RP_SCREENSHOT){await page.locator('aside').evaluate(e=>{e.scrollTop=0;});await page.screenshot({path:process.env.RP_SCREENSHOT});}
   await send(3,null,'rp-loading');await page.waitForFunction(()=>document.querySelector('#rp-main').hidden);await send(2,source);assert.ok(await page.locator('#rp-main').isHidden());
   await send(3,source);await page.waitForFunction(()=>!document.querySelector('#rp-main').hidden);assert.equal((await evidence()).station,'depot');assert.equal(await page.locator('.rp-track.witness').count(),0);
   await send(4,'{"version":1,"version":1}');await page.waitForFunction(()=>!document.querySelector('#rp-error').hidden);assert.match(await page.locator('#rp-error').textContent(),/Duplicate JSON key/);
   const hostile=JSON.parse(source);hostile.name='<img src=x onerror=alert(1)>';hostile.stations[0].label='<script>alert(1)</script>';
   await send(5,JSON.stringify(hostile));await page.waitForFunction(()=>document.querySelector('#rp-title').textContent.includes('<img'));assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('#rp-title').textContent(),hostile.name);
-  assert.deepEqual(await page.evaluate(()=>hostMessages.map(m=>m.type)),['ready','savePng','savePng','openSource','savePng']);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+  assert.deepEqual(await page.evaluate(()=>hostMessages.map(m=>m.type)),['ready','savePng','savePng','openSource','savePng','saveSvg']);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
   checked('Executable railway exact counterexample replay and track IDs, ambiguous red signals, parallel tracks, revision reset, invalid/injection safety and no host writes');
  }finally{await page.close();}
 }

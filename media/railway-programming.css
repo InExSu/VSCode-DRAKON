@@ -5,13 +5,9 @@ button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px s
 #rp-status,#rp-error{margin:6px 12px;overflow-wrap:anywhere}#rp-error{color:var(--red)}
 main{flex:1;min-height:0;display:flex}main[hidden],section[hidden],p[hidden]{display:none}
 .rp-map{flex:1;min-width:0;overflow:auto;background-image:radial-gradient(var(--rail) .5px,transparent .5px);background-size:24px 24px}
-#rp-map{display:block}.rp-rail,.rp-arrow{fill:none;stroke:var(--rail);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.rp-track.visited .rp-rail,.rp-track.visited .rp-arrow{stroke:var(--visited);stroke-width:4}.rp-track.witness .rp-rail,.rp-track.witness .rp-arrow{stroke:var(--witness);stroke-width:5}.rp-track.attempt .rp-rail{stroke:var(--red);stroke-dasharray:7 4}
-.rp-signal{fill:var(--muted);stroke:var(--bg);stroke-width:1}.rp-track[data-signal=green] .rp-signal{fill:var(--green)}.rp-track[data-signal=red] .rp-signal,.rp-track[data-signal=ambiguous] .rp-signal{fill:var(--red)}.rp-track[data-signal=ambiguous] .rp-signal{stroke:var(--ink);stroke-width:2}
-.rp-station rect{fill:var(--panel);stroke:var(--rail);stroke-width:2}.rp-station.current rect{stroke:var(--current);stroke-width:5}.rp-station.failure rect{stroke:var(--witness);stroke-width:5;stroke-dasharray:5 3}
-.rp-station text,.rp-label{fill:var(--ink);font-size:12px}.rp-kind{font-size:10px!important;fill:var(--muted)!important}.rp-label{font-size:11px;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+#rp-map{display:block}
 aside{width:330px;max-width:45%;overflow:auto;padding:12px;background:var(--panel);border-left:1px solid var(--rail);overflow-wrap:anywhere}aside h2,aside h3{font-size:14px;margin:12px 0 4px}pre{white-space:pre-wrap;overflow-wrap:anywhere}ol,ul{padding-left:20px}li[aria-current=step]{font-weight:bold;color:var(--current)}footer{padding:8px 12px;background:var(--panel)}
 @media(max-width:700px){main{flex-direction:column}.rp-map{min-height:35%}aside{width:100%;max-width:none;max-height:55%;border-left:0;border-top:1px solid var(--rail)}}
 
-.rp-train{display:none;fill:var(--current);stroke:var(--bg);stroke-width:1}.rp-station.current .rp-train{display:block}
 
 header .rp-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap}header #rp-graph[aria-pressed=true]{opacity:1;border-color:var(--current);font-weight:600}
