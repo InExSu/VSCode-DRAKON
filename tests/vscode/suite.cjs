@@ -172,10 +172,21 @@ async function run(){
     await ui.call('json');await until(async()=>await ui.call('source')===childSource,'exact selected child JSON');
     await ui.call('diagram');await until(async()=>await ui.call('hierarchyCount')===1,'native selected child restored');assert.equal(await ui.call('location'),'order / fulfillment');
     await ui.call('railway');assert.deepEqual(await ui.call('railEdges'),edges);
-    const baseZoom=await ui.call('railZoom');await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom');
+    const baseZoom=await ui.call('railZoom'),baseMetrics=await ui.call('railMetrics');await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom'),beforeMetrics=await ui.call('railMetrics');
     const changedChild=JSON.stringify({...JSON.parse(childSource),name:'Схема ребёнка обновлена'});await fs.writeFile(childPath+'.tmp',changedChild);await fs.rename(childPath+'.tmp',childPath);
     await until(async()=>String(await ui.call('railTitle')).includes('Схема ребёнка обновлена'),'child Railway external refresh');
-    assert.deepEqual(await ui.call('railZoom'),beforeZoom);await ui.call('fit');assert.deepEqual(await ui.call('railZoom'),baseZoom);
+    const afterMetrics=await ui.call('railMetrics');assert.deepEqual(await ui.call('railZoom'),beforeZoom);
+    await ui.call('fit');const fitMetrics=await ui.call('railMetrics');
+    console.log('DESKTOP fit geometry '+JSON.stringify({baseMetrics,beforeMetrics,afterMetrics,fitMetrics}));
+    assert.deepEqual(fitMetrics.extent,baseMetrics.extent,'rename must preserve world geometry');
+    {const {w,h}=fitMetrics.svg,{w:ew,h:eh}=fitMetrics.extent;
+    const expectedScale=Math.max(.08,Math.min(1,(w-30)/ew,(h-30)/eh));
+    const expectedX=(w-ew*expectedScale)/2,expectedY=(h-eh*expectedScale)/2;
+    const [,actualX,actualY,actualScale]=fitMetrics.transform.match(/^translate\(([^ ]+) ([^ )]+)\) scale\(([^)]+)\)$/).map(Number);
+    assert.ok(Math.abs(actualScale-expectedScale)<1e-9&&Math.abs(actualX-expectedX)<1e-6&&Math.abs(actualY-expectedY)<1e-6,'fit must center full world at actual viewport geometry');
+    assert.equal(fitMetrics.label,Math.round(expectedScale*100)+'%');
+    if(baseMetrics.svg.w===w&&baseMetrics.svg.h===h)assert.deepEqual(await ui.call('railZoom'),baseZoom,'unchanged viewport must preserve exact original fit');
+    else assert.ok(Math.abs(actualX-expectedX)<1e-6&&Math.abs(actualY-expectedY)<1e-6,'changed viewport must remain centered');}
     await ui.call('json');await until(async()=>await ui.call('source')===changedChild,'updated child source snapshot');
     assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
     console.log('DESKTOP OK same tab Native/Railway/Source, exact child navigation, optimization/restoration, external child refresh');

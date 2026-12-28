@@ -48,7 +48,7 @@ function render(g,preserve=false){
   if(result.reason==='limit')by('summary').textContent+='\nОптимизация: превышен предел 100 узлов / 120 связей.';
   else by('summary').textContent+='\nПересечения: '+result.before.crossings+' → '+result.after.crossings+(result.reason==='improved'?'':result.before.crossings===0?' · уже без пересечений':' · лучший вариант не найден');
  }
- extent=geometry.extent;lastWidth=svg.getBoundingClientRect().width;
+ extent=geometry.extent;svg.dataset.extentWidth=String(extent.w);svg.dataset.extentHeight=String(extent.h);lastWidth=svg.getBoundingClientRect().width;
  by('wrap').disabled=false;by('wrap').textContent=wrapped?'Выпрямить':'Змейка';by('wrap').setAttribute('aria-pressed',String(wrapped));
  svg.dataset.wrapped=String(wrapped);svg.dataset.columns=String(geometry.columns);svg.dataset.bands=String(geometry.bands);svg.dataset.maxColumns=String(geometry.maxColumns);svg.dataset.columnMode=manualColumns===null?'auto':'manual';
  by('columns-controls').hidden=!wrapped;by('columns-count').textContent=String(geometry.columns);
