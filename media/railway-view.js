@@ -2,8 +2,8 @@
 // MIT renderer adapted to the common preview toolbar and location controller.
 window.createRailwayView=function({onNavigate,onBack,onZoomChanged}){
 const by=id=>document.getElementById('railway-'+id),svg=by('svg'),world=by('world'),ns='http://www.w3.org/2000/svg';
-let graph,scale=1,x=0,y=0,extent={w:1,h:1},drag=null,location=null,wrapped=false,optimized=false,autoView='fit',selected=null,lastWidth=0,resizeFrame=0,manualColumns=null,currentGeometry=null,witness=null;
-const {layout,route,optimize,polyline,needsArrow,arrowPath,W,H}=window.RailwayLayout;
+let graph,scale=1,x=0,y=0,extent={w:1,h:1},drag=null,location=null,wrapped=false,optimized=false,autoView='fit',selected=null,lastWidth=0,resizeFrame=0,manualColumns=null,currentGeometry=null,witness=null,actionsOnTracks=false;
+const {layout,route,optimize,polyline,needsArrow,arrowPath,projectActions,railText,W,H}=window.RailwayLayout;
 function element(tag,attrs={},label){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;}
 // Five deliberately distinct, font-independent pictograms. Every
 // silhouette is made of local SVG paths so the PNG rasterizer paints the
@@ -36,10 +36,13 @@ function fitWidth(){
  svg.dataset.fitWorldWidth=String(width);update();
 }
 function zoom(f,cx,cy){autoView='manual';const r=svg.getBoundingClientRect(),px=cx??r.width/2,py=cy??r.height/2,old=scale;scale=Math.min(4,Math.max(Math.min(.08,old),scale*f));x=px-(px-x)*scale/old;y=py-(py-y)*scale/old;update();}
-function select(e,title,lines){selected={kind:e.dataset.kind,id:e.dataset.id,key:e.dataset.semanticKey};world.querySelectorAll('.selected').forEach(n=>n.classList.remove('selected'));e.classList.add('selected');by('selection').textContent=title;by('details').textContent=lines.filter(Boolean).join('\n');by('calls').replaceChildren();}
+function select(e,title,lines){selected={kind:e.dataset.kind,id:e.dataset.id,key:e.dataset.semanticKey,indices:e.dataset.sourceIndices?JSON.parse(e.dataset.sourceIndices):null,actions:e.dataset.sourceActions?JSON.parse(e.dataset.sourceActions):null};world.querySelectorAll('.selected').forEach(n=>n.classList.remove('selected'));e.classList.add('selected');by('selection').textContent=title;by('details').textContent=lines.filter(Boolean).join('\n');by('calls').replaceChildren();}
 function bind(e,action){e.setAttribute('tabindex','0');e.setAttribute('role','button');e.addEventListener('click',ev=>{ev.stopPropagation();action()});e.addEventListener('keydown',ev=>{if(['Enter',' '].includes(ev.key)){ev.preventDefault();action()}});}
-function render(g,preserve=false){
- const previous=preserve?selected:null;selected=null;graph=g;world.replaceChildren();by('title').textContent=(location?.trail?.length?location.trail.join(' / ')+' · ':'')+g.title;by('title').title=by('title').textContent;by('back').hidden=!location?.hasParent;by('calls').replaceChildren();by('summary').textContent=(g.profile==='modes'?'Управляющие состояния':'Структурный поток')+'\n'+g.nodes.length+' узлов · '+g.edges.length+' связей\n'+g.note;by('selection').textContent='Выберите станцию или рельсы';by('details').textContent='';
+function render(source,preserve=false){
+ const previous=preserve?selected:null,sameSource=graph===source;selected=null;graph=source;
+ const projection=projectActions(source),compact=actionsOnTracks&&projection.count>0,g=compact?projection.graph:source;
+ const actionsButton=by('actions');actionsButton.disabled=!projection.count;actionsButton.setAttribute('aria-pressed',String(compact));actionsButton.textContent=compact?'Подробный вид':'Действия на рельсах';
+ world.replaceChildren();by('title').textContent=(location?.trail?.length?location.trail.join(' / ')+' · ':'')+g.title;by('title').title=by('title').textContent;by('back').hidden=!location?.hasParent;by('calls').replaceChildren();by('summary').textContent=(g.profile==='modes'?'Управляющие состояния':'Структурный поток')+'\n'+g.nodes.length+' узлов · '+g.edges.length+' связей\n'+g.note+(compact?'\nНа рельсах: '+projection.count+' действий. Исходник неизменен.':'');by('selection').textContent='Выберите станцию или рельсы';by('details').textContent='';
  const width=svg.getBoundingClientRect().width,result=optimized?optimize(g,width,wrapped,manualColumns):null;
  const geometry=result?result.geometry:layout(g,width,wrapped,null,manualColumns),p=geometry.positions;currentGeometry=geometry;
  by('optimize').disabled=false;by('optimize').textContent=optimized?'Исходный вид':'Оптимизировать';by('optimize').setAttribute('aria-pressed',String(optimized));
@@ -58,11 +61,12 @@ function render(g,preserve=false){
  for(const [i,e] of g.edges.entries()){
   const a=p.get(e.from),b=p.get(e.to);if(!a||!b)continue;const group=element('g',{class:'edge','aria-label':e.from+' → '+e.to+' '+e.label});
   const {d,labelX,labelY}=route(a,b,i,geometry,wrapped);
-  group.dataset.kind='edge';group.dataset.id=String(i);group.dataset.semanticKey=JSON.stringify([e.from,e.to,e.label,e.steps]);group.dataset.from=e.from;group.dataset.to=e.to;if(e.sourceKey)group.dataset.sourceKey=e.sourceKey;
+  group.dataset.kind='edge';group.dataset.id=String(i);group.dataset.sourceIndices=JSON.stringify(e.sourceIndices??[i]);group.dataset.sourceActions=JSON.stringify(e.sourceActions?.map(a=>a.id)??[]);group.dataset.semanticKey=JSON.stringify([e.from,e.to,e.label,e.steps,e.sourceIndices]);group.dataset.from=e.from;group.dataset.to=e.to;if(e.sourceKey)group.dataset.sourceKey=e.sourceKey;
   group.append(element('path',{d,class:'track'}),element('path',{d,class:'hit'}));
   if(needsArrow(e,geometry)){const arrow=arrowPath(d);if(arrow)group.append(element('path',{d:arrow,class:'track-arrow','aria-hidden':'true'}));}
-  if(e.label){const shown=e.label.includes(' — ')?e.label.split(' — ').at(-1):e.label;group.append(element('text',{x:labelX,y:labelY,'text-anchor':'middle'},shown.length>15?shown.slice(0,14)+'…':shown));}
-  bind(group,()=>select(group,'Переход: '+(g.nodes.find(n=>n.id===e.from)?.label||e.from)+' → '+(g.nodes.find(n=>n.id===e.to)?.label||e.to),[e.label,...e.steps]));world.append(group);
+  const caption=railText(e);if(caption)group.append(element('text',{x:labelX,y:labelY,'text-anchor':'middle',...(e.caption?{class:'action-caption'}:{})},caption));
+  if(e.sourceActions?.length)group.append(element('title',{},e.sourceActions.map((a,i)=>(i+1)+'. #'+a.id+' '+a.label).join('\n')));
+  bind(group,()=>select(group,'Переход: '+(g.nodes.find(n=>n.id===e.from)?.label||e.from)+' → '+(g.nodes.find(n=>n.id===e.to)?.label||e.to),[e.label,...e.steps,...(e.sourceActions??[]).map((a,i)=>(i+1)+'. #'+a.id+' '+a.label),...(e.sourceActions?.length?['Исходные переходы: '+e.sourceIndices.map(i=>{const original=source.edges[i];return '#'+original.from+' → #'+original.to;}).join(' · ')]:[])]));world.append(group);
  }
  for(const n of g.nodes){const a=p.get(n.id),group=element('g',{class:'node '+n.kind,transform:'translate('+a.x+' '+a.y+')','aria-label':n.label});group.dataset.kind='node';group.dataset.id=n.id;group.dataset.rank=a.rank;group.dataset.band=a.band;group.dataset.x=a.x;group.dataset.y=a.y;
  group.append(element('rect',{width:W,height:H,rx:8}));symbol(group,n.kind);
@@ -70,9 +74,14 @@ function render(g,preserve=false){
  group.append(element('text',{x:28,y:23},n.label.length>21?n.label.slice(0,20)+'…':n.label),element('text',{x:28,y:39,class:'kind'},notes.join(' · ')));
  bind(group,()=>{select(group,n.label,[...n.details,...n.calls.map(s=>'Вставка: '+s)]);for(const label of n.calls){const links=location?.calls?.filter(c=>c.label===label&&!c.error)||[];for(const link of links){const b=document.createElement('button');b.textContent='Открыть '+link.machine+' →'+(links.length>1?' · вставка '+link.id:'');b.onclick=()=>onNavigate(link.id);by('calls').append(b);}}});world.append(group);}
  paintWitness();
- if(previous){const candidate=[...world.querySelectorAll('.node,.edge')].find(el=>el.dataset.kind===previous.kind&&(previous.kind==='edge'?el.dataset.semanticKey===previous.key:el.dataset.id===previous.id));if(candidate)candidate.dispatchEvent(new MouseEvent('click',{bubbles:true}));}
+ if(previous){
+  const elements=[...world.querySelectorAll('.node,.edge')],same=elements.find(el=>el.dataset.kind===previous.kind&&(previous.kind==='edge'?el.dataset.semanticKey===previous.key:el.dataset.id===previous.id));
+  const mapped=same??(sameSource?(previous.kind==='node'?elements.find(el=>el.dataset.kind==='edge'&&JSON.parse(el.dataset.sourceActions).includes(previous.id)):elements.find(el=>el.dataset.kind==='edge'&&JSON.parse(el.dataset.sourceIndices).includes(previous.indices?.[0]))):null);
+  if(mapped)mapped.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+ }
  if(!preserve){if(wrapped)fitWidth();else fit();}else if(autoView==='wrap')fitWidth();else if(autoView==='fit')fit();else update();
 }
+by('actions').onclick=()=>{if(!graph||by('actions').disabled)return;actionsOnTracks=!actionsOnTracks;render(graph,true);};
 by('optimize').onclick=()=>{if(!graph)return;optimized=!optimized;render(graph,true);};
 by('wrap').onclick=()=>{if(!graph)return;wrapped=!wrapped;autoView=wrapped?'wrap':'fit';render(graph,true);};
 function adjustColumns(delta){
@@ -119,7 +128,7 @@ function show(g,next,error){
  if(!same||graph!==g)setWitness(null);
  location=next;
  by('error').hidden=!error;by('error').textContent=error||'';
- if(!g||error){graph=null;selected=null;world.replaceChildren();by('calls').replaceChildren();by('summary').textContent='';by('title').textContent='Железная дорога';by('title').title=by('title').textContent;by('back').hidden=!location?.hasParent;by('wrap').disabled=true;by('optimize').disabled=true;by('columns-controls').hidden=true;currentGeometry=null;return false;}
+ if(!g||error){graph=null;selected=null;world.replaceChildren();by('calls').replaceChildren();by('summary').textContent='';by('title').textContent='Железная дорога';by('title').title=by('title').textContent;by('back').hidden=!location?.hasParent;by('wrap').disabled=true;by('optimize').disabled=true;by('actions').disabled=true;by('actions').setAttribute('aria-pressed','false');by('actions').textContent='Действия на рельсах';by('columns-controls').hidden=true;currentGeometry=null;return false;}
  if(!unchanged)render(g,same);
  else if(Math.abs(svg.getBoundingClientRect().width-lastWidth)>1&&wrapped)resizeWrapped();
  else update();

@@ -874,6 +874,26 @@ async function run(){
     assert.ok((await exportPng('railway')).bytes.equals(basePng.bytes));
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),converging);
     checked('Straight converging native flow 40→0 crossings, distinct parallel tracks, both themes and complete PNG, exact original view and source');
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    const actionToggle=page.locator('#railway-actions'),actionNode=page.locator('#railway-world .node[data-id="13"]');
+    await actionNode.press('Enter');assert.equal(await page.locator('#railway-selection').textContent(),'Operation 1');
+    assert.ok(!await actionToggle.isDisabled());await actionToggle.click();
+    assert.equal(await actionToggle.textContent(),'Подробный вид');assert.equal(await page.locator('#railway-world .node[data-id="13"]').count(),0);
+    assert.equal(await page.locator('#railway-world .node').count(),cg.nodes.length-8);
+    assert.equal(await page.locator('#railway-world .edge').count(),cg.edges.length-8);
+    assert.match(await page.locator('#railway-details').textContent(),/1\. #13 Operation 1/);
+    assert.match(await page.locator('#railway-details').textContent(),/#3 → #13 · #13 → #12/);
+    const covered=await page.locator('#railway-world .edge').evaluateAll(es=>es.flatMap(e=>JSON.parse(e.dataset.sourceIndices)).sort((a,b)=>a-b));
+    assert.deepEqual(covered,cg.edges.map((_,i)=>i));
+    assert.equal(await page.locator('#railway-world .action-caption').count(),8);
+    await page.locator('#railway-optimize').click();assert.match(await page.locator('#railway-summary').textContent(),/40 → 0/);
+    const compactPng=await exportPng('railway');assert.notDeepEqual(compactPng.bytes,optimizedLight.bytes);
+    await page.locator('#theme').selectOption('dark');const compactDark=await exportPng('railway');assert.notDeepEqual(compactDark.bytes,compactPng.bytes);await page.locator('#theme').selectOption('light');
+    await page.locator('#railway-wrap').click();assert.equal(await page.locator('#railway-world .action-caption').count(),8);assert.equal(await page.locator('#railway-world .node').count(),16);
+    await page.locator('#railway-wrap').click();await page.locator('#railway-optimize').click();await actionToggle.click();
+    assert.equal(await actionToggle.textContent(),'Действия на рельсах');assert.deepEqual(await routes(),beforeConverging);
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),converging);
+    checked('Action chains on rails preserve exact ordered source edges/actions, selection, optimize, Snake, both theme PNGs, detailed restoration and unchanged source');
     // Finite state checking runs in the host; exercise the actual rendered
     // report and source-keyed counterexample mapping, not text matching.
     const modelSource=fs.readFileSync(path.join(__dirname,'fixtures/finite-order.dsl'),'utf8');

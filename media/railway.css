@@ -58,3 +58,5 @@ body[data-diagram-theme="light"] #railway-panel{--witness:#841caf;--witness-star
 #railway-witness{margin-top:12px;border-top:1px solid var(--rail);padding-top:10px;color:var(--ink)}
 #railway-witness[hidden]{display:none}
 #railway-witness p{font-size:12px}
+
+#railway-panel .edge text.action-caption{fill:var(--accent);font-size:11px}
