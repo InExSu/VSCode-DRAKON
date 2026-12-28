@@ -325,6 +325,13 @@ async function run(){
     assert.equal((await ui.call('rpState')).value.station,'end');assert.deepEqual((await ui.call('rpState')).value.effects,['completeOrder']);
     await ui.call('rpPrev');assert.equal((await ui.call('rpState')).value.station,'paid');
     assert.match(await ui.call('rpCheck'),/^pass/);assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
+    assert.equal(await ui.call('rpZoom'),'100%');const zoomState=await ui.call('rpState');
+    await ui.call('rpZoomPlus');assert.equal(await ui.call('rpZoom'),'125%');await ui.call('rpZoomPlus');assert.equal(await ui.call('rpZoom'),'156%');await ui.call('rpPrev');assert.equal(await ui.call('rpZoom'),'156%');
+    // Return to the previous test's exact step and verify zoom did not execute an event.
+    await ui.call('rpZoomMinus');assert.equal(await ui.call('rpZoom'),'125%');
+    await ui.call('rpZoomReset');assert.equal(await ui.call('rpZoom'),'100%');await ui.call('rpZoomFit');assert.ok(parseInt(await ui.call('rpZoom'),10)<=100);
+    await ui.call('rpZoomReset');assert.equal(await ui.call('rpZoom'),'100%');
+    await ui.call('rpNext');assert.deepEqual(await ui.call('rpState'),zoomState);
     const rpPng=path.join(work,'executable-railway.png'),cancelRp=await ui.call('rpSavePng',null);
     await waitPng(cancelRp,'cancelled','Railway Programming PNG cancel','rpPngStatus');
     const rpPngRequest=await ui.call('rpSavePng',rpPng);await waitPng(rpPngRequest,'saved','Railway Programming full PNG saved','rpPngStatus');await assertPng(rpPng);

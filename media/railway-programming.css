@@ -5,7 +5,13 @@ button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px s
 #rp-status,#rp-error{margin:6px 12px;overflow-wrap:anywhere}#rp-error{color:var(--red)}
 main{flex:1;min-height:0;display:flex}main[hidden],section[hidden],p[hidden]{display:none}
 .rp-map{flex:1;min-width:0;overflow:auto;background-image:radial-gradient(var(--rail) .5px,transparent .5px);background-size:24px 24px}
-#rp-map{display:block}
+#rp-sheet{width:var(--rp-world-width,1px);height:var(--rp-world-height,1px)}
+#rp-map{display:block;width:100%;height:100%}
+.rp-map{cursor:grab;touch-action:none}.rp-map.dragging{cursor:grabbing;user-select:none}
+.rp-zoom-controls{display:flex;gap:2px;align-items:center;flex-wrap:nowrap}
+#rp-zoom-reset{width:64px;min-width:64px;flex:0 0 64px;font-variant-numeric:tabular-nums}
+header>div:first-child{min-width:100px;overflow:hidden}header strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .rp-controls{min-width:0;justify-content:flex-end}
 aside{width:330px;max-width:45%;overflow:auto;padding:12px;background:var(--panel);border-left:1px solid var(--rail);overflow-wrap:anywhere}aside h2,aside h3{font-size:14px;margin:12px 0 4px}pre{white-space:pre-wrap;overflow-wrap:anywhere}ol,ul{padding-left:20px}li[aria-current=step]{font-weight:bold;color:var(--current)}footer{padding:8px 12px;background:var(--panel)}
 @media(max-width:700px){main{flex-direction:column}.rp-map{min-height:35%}aside{width:100%;max-width:none;max-height:55%;border-left:0;border-top:1px solid var(--rail)}}
 

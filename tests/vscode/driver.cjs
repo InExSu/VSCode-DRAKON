@@ -38,11 +38,17 @@ async function execute(op,value){
       throw Error('Timeout: actual Railway Programming editor '+value);
     }
     case 'rpEvent':await frame.locator('#rp-event').selectOption(value);await frame.locator('#rp-dispatch').press('Enter');return true;
+    case 'rpZoom':return frame.locator('#rp-zoom-reset').textContent();
+    case 'rpZoomPlus':await frame.locator('#rp-zoom-plus').press('Enter');return true;
+    case 'rpZoomMinus':await frame.locator('#rp-zoom-minus').press('Enter');return true;
+    case 'rpZoomReset':await frame.locator('#rp-zoom-reset').press('Enter');return true;
+    case 'rpZoomFit':await frame.locator('#rp-zoom-fit').press('Enter');return true;
     case 'rpState':return frame.locator('#rp-state').evaluate(el=>({value:JSON.parse(el.textContent),step:document.querySelector('#rp-step').textContent}));
     case 'rpOpenSource':await frame.locator('#rp-open-source').press('Enter');return true;
     case 'rpError':return frame.locator('#rp-error').textContent();
     case 'nativeOpenSource':await frame.locator('#open-native-source').press('Enter');return true;
     case 'rpCheck':await frame.locator('#rp-check').press('Enter');return frame.locator('#rp-report').textContent();
+    case 'rpNext':await frame.locator('#rp-next').press('Enter');return true;
     case 'rpPrev':await frame.locator('#rp-prev').press('Enter');return true;
     case 'findPetri':{
       const deadline=Date.now()+18000;
