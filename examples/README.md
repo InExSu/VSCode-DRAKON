@@ -27,3 +27,7 @@ Download this directory, then open a file in VS Code via **Reopen Editor With…
 Откройте нейтральный пример [converging-flow.drakon](../tests/fixtures/converging-flow.drakon) → «Железная дорога» → «Действия на рельсах» → «Оптимизировать». Домики и паровозы стоят на реальных путях; Да/Нет остаются отдельными рельсами, а выбор паровоза открывает упорядоченные действия и исходные ID. «Подробный вид» возвращает подробную карту.
 
 Open the neutral [converging-flow.drakon](../tests/fixtures/converging-flow.drakon) → Railway → Actions on tracks → Optimize. Houses and locomotives rest on the actual tracks, distinct Yes/No routes remain, and selecting a locomotive's track shows ordered actions and source IDs. Detailed view restores the previous map.
+
+## 0.14.0 — единый компактный вид / Unified compact view
+
+Откройте `order.railway` и `converging-flow.drakon` (см. выше): одинаковые домики и паровозы, но исполняемая модель сохраняет отдельную диспетчерскую, сигналы и проверку состояний. / Open `order.railway` and `converging-flow.drakon` above: shared pictograms, distinct executable semantics and dispatcher.

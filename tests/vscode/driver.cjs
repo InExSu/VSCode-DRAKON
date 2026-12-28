@@ -124,13 +124,26 @@ async function execute(op,value){
     case 'rpSavePng':
     case 'savePng':{
       const save=frame.locator(op==='rpSaveSvg'?'#rp-svg':op==='rpSavePng'?'#rp-png':'#save-png'),before=Number(await save.getAttribute('data-export-id'));
+      // A receipt can arrive before VS Code finishes closing the previous
+      // QuickInput overlay. Never type into that first (stale) visible input.
+      const input=page.locator('.quick-input-widget input:visible').first();
+      await input.waitFor({state:'hidden',timeout:15000});
       await save.click();
       const requestId=Number(await save.getAttribute('data-export-id'));
       if(requestId!==before+1||await save.getAttribute('data-export-state')!=='saving')throw Error('No new image export request');
-      const input=page.locator('.quick-input-widget input:visible').first();
       await input.waitFor({state:'visible',timeout:15000});
+      await input.focus();
       if(value===null)await input.press('Escape');
-      else{await input.fill(value);await input.press('Enter');}
+      else{
+        await input.fill(value);
+        if(await input.inputValue()!==value)throw Error('Save dialog did not retain requested destination');
+        await input.press('End');
+        if(await input.inputValue()!==value)throw Error('Save destination changed before confirmation');
+        await input.press('Enter');
+      }
+      // Fresh overlay must close; the suite still requires the exact receipt
+      // and independently checks the bytes at the requested filesystem path.
+      await input.waitFor({state:'hidden',timeout:15000});
       return requestId;
     }
     case 'logic':await frame.locator('#logic-analysis').click();return true;
