@@ -20,4 +20,4 @@ Download this directory, then open a file in VS Code via **Reopen Editor With…
 
 Используйте **Код исходный** для реального JSON редактора VS Code и кнопку **Схема ЖД** (или **ДРАКОН** для .drakon) в его заголовке; **PNG** и **SVG** сохраняют полный исполняемый холст независимо от масштаба. / Use Source code for native JSON editing, the Railway/DRAKON title command to return, and PNG/SVG to save the entire executable map independent of zoom.
 
-[order-labeled.ru.railway](order-labeled.ru.railway) и [order-labeled.en.railway](order-labeled.en.railway) демонстрируют явные подписи событий в диспетчерской, с неизменными ID. / These examples demonstrate authored Russian and English event labels with identical execution IDs.
+[order-labeled.ru.railway](order-labeled.ru.railway) и [order-labeled.en.railway](order-labeled.en.railway) (0.12.0+) демонстрируют явные подписи событий в диспетчерской, с неизменными ID. / These examples (0.12.0+) demonstrate authored Russian and English event labels with identical execution IDs.
