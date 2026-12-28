@@ -300,6 +300,47 @@
   const columns=cols.length,extent={w:Math.max(390,2*M+(columns-1)*pitch+W),h:Math.max(260,180+Math.max(...cols.map(c=>c.length))*PY)};
   return {...original,positions,routes,extent,columns,maxColumns:columns,bands:1,left:M,right:M+(columns-1)*pitch+W};
  }
+ // Put a small locomotive on two actual points of an action rail. A
+ // deterministic search rejects card, line, and label collisions. Where
+ // there is insufficient space, keep the readable action caption alone.
+ function decorateTracks(graph,geometry,wrapped){
+  const routes=graph.edges.map((e,i)=>route(geometry.positions.get(e.from),geometry.positions.get(e.to),i,geometry,wrapped));
+  if(!graph.edges.some(e=>e.caption)||graph.nodes.length>100||graph.edges.length>120)return routes;
+  const paths=routes.map(r=>polyline(r.d)),segments=paths.map(p=>p.slice(1).map((v,j)=>[p[j],v]));
+  const cards=[...geometry.positions.values()].map(p=>[p.x,p.y,p.x+W,p.y+H]);
+  const labelBox=(text,x,y)=>[x-([...text].length*7+4)/2,y-12,x+([...text].length*7+4)/2,y+4];
+  const occupied=routes.map((r,i)=>!graph.edges[i].caption&&railText(graph.edges[i])?labelBox(railText(graph.edges[i]),r.labelX,r.labelY):null).filter(Boolean);
+  const fmt=p=>p.map(x=>+x.toFixed(3)).join(' ');
+  return routes.map((r,i)=>{
+   const e=graph.edges[i];if(!e.caption)return r;
+   const points=paths[i],lengths=[0];for(let j=1;j<points.length;j++)lengths.push(lengths.at(-1)+dist(points[j-1],points[j]));
+   const length=lengths.at(-1),pointAt=t=>{
+    let j=1;while(j+1<lengths.length&&lengths[j]<t)j++;const ratio=(t-lengths[j-1])/(lengths[j]-lengths[j-1]);return [points[j-1][0]+ratio*(points[j][0]-points[j-1][0]),points[j-1][1]+ratio*(points[j][1]-points[j-1][1])];
+   };
+   const candidates=[];for(let j=0;j<=24;j++){const t=25+(length-50)*j/24;if(t<25||t>length-25)continue;const p=pointAt(t);candidates.push({t,score:dist(p,[r.labelX,r.labelY+10])});}
+   candidates.sort((a,b)=>a.score-b.score||a.t-b.t);
+   for(const {t} of candidates){
+    const a=pointAt(t-10),b=pointAt(t+10),midpoint=mid(a,b),chord=dist(a,b);if(chord<18||dist(midpoint,pointAt(t))>1.5)continue;
+    const u=[(b[0]-a[0])/chord,(b[1]-a[1])/chord];let n=[u[1],-u[0]];if(n[1]>0)n=n.map(x=>-x);
+    const p=(x,y)=>[midpoint[0]+u[0]*x+n[0]*y,midpoint[1]+u[1]*x+n[1]*y];
+    const outline=[[-18,7],[-18,18],[-7,18],[-7,14],[5,14],[5,21],[11,21],[11,14],[15,14],[19,7],[-18,7]].map(([x,y])=>p(x,y));
+    const window=[[-15,11],[-15,16],[-10,16],[-10,11],[-15,11]].map(([x,y])=>p(x,y));
+    const wheels=[a,b].map(q=>({cx:q[0]+n[0]*3.6,cy:q[1]+n[1]*3.6,r:3.6}));
+    const xs=outline.map(q=>q[0]).concat(wheels.flatMap(q=>[q.cx-q.r,q.cx+q.r])),ys=outline.map(q=>q[1]).concat(wheels.flatMap(q=>[q.cy-q.r,q.cy+q.r]));
+    const bounds=[Math.min(...xs)-2,Math.min(...ys)-2,Math.max(...xs)+2,Math.max(...ys)+2];
+    if(cards.some(c=>intersects(bounds,c))||occupied.some(c=>intersects(bounds,c))||segments.some((track,j)=>j!==i&&track.some(([p,q])=>hitsRect(p,q,bounds))))continue;
+    // A slope may run upward into the caption. Try a few nearby positions
+    // before giving up the locomotive; keep labels out of every rail.
+    for(const dy of [5,18,30])for(const dx of [0,-18,18,-36,36]){
+     const x=midpoint[0]+dx,y=bounds[1]-dy,label=labelBox(railText(e),x,y);
+     if(cards.some(c=>intersects(label,c))||occupied.some(c=>intersects(label,c))||segments.some(track=>track.some(([p,q])=>hitsRect(p,q,label))))continue;
+     occupied.push(bounds,label);
+     return {...r,labelX:x,labelY:y,train:{d:'M'+outline.map(fmt).join(' L')+' M'+window.map(fmt).join(' L'),wheels,contacts:[a,b],bounds}};
+    }
+   }
+   occupied.push(labelBox(railText(e),r.labelX,r.labelY));return r;
+  });
+ }
  // Preserve ranks, bands, direction and every edge. Explore bounded
  // deterministic row orders only; accept strictly fewer geometric crossings
  // with no extra overlapping track, station or label obstruction.
@@ -337,5 +378,5 @@
   }
   return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
  }
- return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,projectActions,railText,W,H,PX,PY,LANE_GAP};
+ return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,projectActions,railText,decorateTracks,W,H,PX,PY,LANE_GAP};
 });

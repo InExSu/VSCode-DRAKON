@@ -3,7 +3,7 @@
 window.createRailwayView=function({onNavigate,onBack,onZoomChanged}){
 const by=id=>document.getElementById('railway-'+id),svg=by('svg'),world=by('world'),ns='http://www.w3.org/2000/svg';
 let graph,scale=1,x=0,y=0,extent={w:1,h:1},drag=null,location=null,wrapped=false,optimized=false,autoView='fit',selected=null,lastWidth=0,resizeFrame=0,manualColumns=null,currentGeometry=null,witness=null,actionsOnTracks=false;
-const {layout,route,optimize,polyline,needsArrow,arrowPath,projectActions,railText,W,H}=window.RailwayLayout;
+const {layout,route,optimize,polyline,needsArrow,arrowPath,projectActions,railText,decorateTracks,W,H}=window.RailwayLayout;
 function element(tag,attrs={},label){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;}
 // Five deliberately distinct, font-independent pictograms. Every
 // silhouette is made of local SVG paths so the PNG rasterizer paints the
@@ -19,12 +19,45 @@ function symbol(parent,kind){
  const key=Object.hasOwn(symbols,kind)?kind:'step';
  for(const [d,filled] of symbols[key])parent.append(element('path',{d,class:'railway-icon '+(filled?'icon-fill':'icon-stroke'),'data-symbol':key,'aria-hidden':'true'}));
 }
-for(const [kind,label] of [['station','Станция'],['switch','Стрелка (условие)'],['step','Действие'],['call','Вызов'],['terminal','Конечная']]){
- const item=document.createElement('span'),icon=element('svg',{viewBox:'0 12 28 28',width:18,height:18,'aria-hidden':'true'});
- symbol(icon,kind);item.append(icon,document.createTextNode(label));by('legend').append(item);
-}
-const directionLegend=document.createElement('span'),directionIcon=element('svg',{viewBox:'0 0 24 18',width:24,height:18,'aria-hidden':'true'});
-directionIcon.append(element('path',{d:'M1 9 H20 M12 4 L20 9 L12 14',class:'track-arrow'}));directionLegend.append(directionIcon,document.createTextNode('Направление обратного / неясного перехода'));by('legend').append(directionLegend);
+ function compactGlyph(group,kind,x=85,y=26){
+ // Exactly two visual roles in this projection: a house on a rail for a
+ // station/event/junction, or a locomotive on it for a function/action.
+ // Original node.kind and all semantic IDs remain untouched.
+ const role=kind==='step'||kind==='call'?'function':'station';
+ const add=d=>group.append(element('path',{d,class:'compact-glyph glyph-outline','data-symbol':role,'aria-hidden':'true'}));
+ if(role==='station'){
+  add('M'+(x-16)+' '+y+' V'+(y-13)+' H'+(x-20)+' L'+x+' '+(y-26)+' L'+(x+20)+' '+(y-13)+' H'+(x+16)+' V'+y+' Z M'+(x-4)+' '+y+' V'+(y-9)+' H'+(x+4)+' V'+y);
+ }else{
+  add('M'+(x-18)+' '+(y-7)+' V'+(y-18)+' H'+(x-7)+' V'+(y-14)+' H'+(x+5)+' V'+(y-21)+' H'+(x+11)+' V'+(y-14)+' H'+(x+15)+' L'+(x+19)+' '+(y-7)+' Z M'+(x-15)+' '+(y-11)+' V'+(y-16)+' H'+(x-10)+' V'+(y-11)+' Z');
+  for(const offset of [-10,10])group.append(element('circle',{cx:x+offset,cy:y-3.6,r:3.6,class:'compact-glyph glyph-outline','data-symbol':role,'aria-hidden':'true'}));
+ }
+ }
+ function legend(compact){
+  const el=by('legend');el.replaceChildren();
+  for(const [kind,label] of compact?[['station','Станция · событие / условие / стык'],['step','Паровоз · функция / действие / вызов']]:[['station','Станция'],['switch','Стрелка (условие)'],['step','Действие'],['call','Вызов'],['terminal','Конечная']]){
+   const item=document.createElement('span'),icon=element('svg',{viewBox:compact?'0 0 44 36':'0 12 28 28',width:compact?24:18,height:18,'aria-hidden':'true'});
+   if(compact)compactGlyph(icon,kind,22,29);else symbol(icon,kind);item.append(icon,document.createTextNode(label));el.append(item);
+  }
+  const item=document.createElement('span'),icon=element('svg',{viewBox:'0 0 24 18',width:24,height:18,'aria-hidden':'true'});
+  icon.append(element('path',{d:'M1 9 H20 M12 4 L20 9 L12 14',class:'track-arrow'}));item.append(icon,document.createTextNode('Направление обратного / неясного перехода'));el.append(item);
+ }
+ legend(false);
+ function compactNode(group,n,ports){
+  const baseline=H/2,bottom=ports.some(p=>Math.abs(p[1]-H)<.01),vertical=ports.some(p=>Math.abs(p[1])<.01||Math.abs(p[1]-H)<.01),hub=vertical?46:W/2;
+  // The station's own baseline is a connector inside its reserved node box.
+  // Routes terminate at real ports and remain individually selectable.
+  group.classList.add('compact-node');group.dataset.baseline=String(baseline);
+  group.append(element('rect',{width:W,height:H,class:'compact-hit'}));
+  for(const [px,py] of ports){
+   const side=px<.01?12:px>W-.01?W-12:px;
+   group.append(element('path',{d:'M'+px+' '+py+' H'+side+' V'+baseline+' H'+hub,class:'compact-local-track','aria-hidden':'true'}));
+  }
+  // The house base and locomotive wheels lie exactly on y=baseline.
+  const functionNode=n.kind==='call'||n.kind==='step'&&['action','insertion','simpleinput','simpleoutput','input','output','process','shelf','timer','pause','ctrlstart','ctrlend'].includes(n.details?.[0]);
+  compactGlyph(group,functionNode?'step':'station',hub,baseline);
+  const text=n.label,max=bottom?10:24;
+  group.append(element('text',{x:bottom?42:W/2,y:44,'text-anchor':'middle',class:'compact-title'},text.length>max?text.slice(0,max-1)+'…':text));
+ }
 function update(){world.setAttribute('transform','translate('+x+' '+y+') scale('+scale+')');onZoomChanged(scale);}
 function fit(){autoView='fit';const r=svg.getBoundingClientRect();scale=Math.max(.08,Math.min(1,Math.min((r.width-30)/extent.w,(r.height-30)/extent.h)));x=(r.width-extent.w*scale)/2;y=(r.height-extent.h*scale)/2;update();}
 function fitWidth(){
@@ -40,11 +73,12 @@ function select(e,title,lines){selected={kind:e.dataset.kind,id:e.dataset.id,key
 function bind(e,action){e.setAttribute('tabindex','0');e.setAttribute('role','button');e.addEventListener('click',ev=>{ev.stopPropagation();action()});e.addEventListener('keydown',ev=>{if(['Enter',' '].includes(ev.key)){ev.preventDefault();action()}});}
 function render(source,preserve=false){
  const previous=preserve?selected:null,sameSource=graph===source;selected=null;graph=source;
- const projection=projectActions(source),compact=actionsOnTracks&&projection.count>0,g=compact?projection.graph:source;
- const actionsButton=by('actions');actionsButton.disabled=!projection.count;actionsButton.setAttribute('aria-pressed',String(compact));actionsButton.textContent=compact?'Подробный вид':'Действия на рельсах';
+ const projection=projectActions(source),compactAvailable=source.profile==='flow'&&!source.edges.some(e=>e.sourceKey||e.source),compact=actionsOnTracks&&compactAvailable,g=compact?projection.graph:source;
+ legend(compact);const actionsButton=by('actions');actionsButton.disabled=!compactAvailable;actionsButton.setAttribute('aria-pressed',String(compact));actionsButton.textContent=compact?'Подробный вид':'Действия на рельсах';
  world.replaceChildren();by('title').textContent=(location?.trail?.length?location.trail.join(' / ')+' · ':'')+g.title;by('title').title=by('title').textContent;by('back').hidden=!location?.hasParent;by('calls').replaceChildren();by('summary').textContent=(g.profile==='modes'?'Управляющие состояния':'Структурный поток')+'\n'+g.nodes.length+' узлов · '+g.edges.length+' связей\n'+g.note+(compact?'\nНа рельсах: '+projection.count+' действий. Исходник неизменен.':'');by('selection').textContent='Выберите станцию или рельсы';by('details').textContent='';
  const width=svg.getBoundingClientRect().width,result=optimized?optimize(g,width,wrapped,manualColumns):null;
  const geometry=result?result.geometry:layout(g,width,wrapped,null,manualColumns),p=geometry.positions;currentGeometry=geometry;
+ const renderedRoutes=compact?decorateTracks(g,geometry,wrapped):null,ports=new Map(g.nodes.map(n=>[n.id,[]]));
  by('optimize').disabled=false;by('optimize').textContent=optimized?'Исходный вид':'Оптимизировать';by('optimize').setAttribute('aria-pressed',String(optimized));
  svg.dataset.optimized=String(optimized);
  if(result){
@@ -60,18 +94,20 @@ function render(source,preserve=false){
  if(wrapped)by('summary').textContent+='\nЗмейка: '+geometry.bands+' ряд(ов), '+geometry.columns+' колонок · '+(manualColumns===null?'Авто':'вручную');
  for(const [i,e] of g.edges.entries()){
   const a=p.get(e.from),b=p.get(e.to);if(!a||!b)continue;const group=element('g',{class:'edge','aria-label':e.from+' → '+e.to+' '+e.label});
-  const {d,labelX,labelY}=route(a,b,i,geometry,wrapped);
+  const {d,labelX,labelY,train}=renderedRoutes?.[i]??route(a,b,i,geometry,wrapped);
+  if(compact){const points=polyline(d);ports.get(e.from).push([points[0][0]-a.x,points[0][1]-a.y]);ports.get(e.to).push([points.at(-1)[0]-b.x,points.at(-1)[1]-b.y]);}
   group.dataset.kind='edge';group.dataset.id=String(i);group.dataset.sourceIndices=JSON.stringify(e.sourceIndices??[i]);group.dataset.sourceActions=JSON.stringify(e.sourceActions?.map(a=>a.id)??[]);group.dataset.semanticKey=JSON.stringify([e.from,e.to,e.label,e.steps,e.sourceIndices]);group.dataset.from=e.from;group.dataset.to=e.to;if(e.sourceKey)group.dataset.sourceKey=e.sourceKey;
   group.append(element('path',{d,class:'track'}),element('path',{d,class:'hit'}));
   if(needsArrow(e,geometry)){const arrow=arrowPath(d);if(arrow)group.append(element('path',{d:arrow,class:'track-arrow','aria-hidden':'true'}));}
+  if(train){const loco=element('g',{class:'action-train','data-symbol':'function','aria-hidden':'true'});loco.dataset.contacts=JSON.stringify(train.contacts);loco.append(element('path',{d:train.d,class:'train-body'}));for(const wheel of train.wheels)loco.append(element('circle',{...wheel,class:'train-wheel'}));group.append(loco);}
   const caption=railText(e);if(caption)group.append(element('text',{x:labelX,y:labelY,'text-anchor':'middle',...(e.caption?{class:'action-caption'}:{})},caption));
   if(e.sourceActions?.length)group.append(element('title',{},e.sourceActions.map((a,i)=>(i+1)+'. #'+a.id+' '+a.label).join('\n')));
   bind(group,()=>select(group,'Переход: '+(g.nodes.find(n=>n.id===e.from)?.label||e.from)+' → '+(g.nodes.find(n=>n.id===e.to)?.label||e.to),[e.label,...e.steps,...(e.sourceActions??[]).map((a,i)=>(i+1)+'. #'+a.id+' '+a.label),...(e.sourceActions?.length?['Исходные переходы: '+e.sourceIndices.map(i=>{const original=source.edges[i];return '#'+original.from+' → #'+original.to;}).join(' · ')]:[])]));world.append(group);
  }
  for(const n of g.nodes){const a=p.get(n.id),group=element('g',{class:'node '+n.kind,transform:'translate('+a.x+' '+a.y+')','aria-label':n.label});group.dataset.kind='node';group.dataset.id=n.id;group.dataset.rank=a.rank;group.dataset.band=a.band;group.dataset.x=a.x;group.dataset.y=a.y;
- group.append(element('rect',{width:W,height:H,rx:8}));symbol(group,n.kind);
+ if(compact)compactNode(group,n,ports.get(n.id));else{group.append(element('rect',{width:W,height:H,rx:8}));symbol(group,n.kind);
  const notes=[...(g.entry.includes(n.id)?['START']:[]),n.kind.toUpperCase(),...(n.calls.length&&n.kind!=='call'?['CALL']:[])];
- group.append(element('text',{x:28,y:23},n.label.length>21?n.label.slice(0,20)+'…':n.label),element('text',{x:28,y:39,class:'kind'},notes.join(' · ')));
+ group.append(element('text',{x:28,y:23},n.label.length>21?n.label.slice(0,20)+'…':n.label),element('text',{x:28,y:39,class:'kind'},notes.join(' · ')));}
  bind(group,()=>{select(group,n.label,[...n.details,...n.calls.map(s=>'Вставка: '+s)]);for(const label of n.calls){const links=location?.calls?.filter(c=>c.label===label&&!c.error)||[];for(const link of links){const b=document.createElement('button');b.textContent='Открыть '+link.machine+' →'+(links.length>1?' · вставка '+link.id:'');b.onclick=()=>onNavigate(link.id);by('calls').append(b);}}});world.append(group);}
  paintWitness();
  if(previous){

@@ -209,3 +209,25 @@ test('action projection does not hide explicit calls, loop markers, branch point
  const cyclic={profile:'flow',entry:['s'],nodes:[n('s','branch'),n('end','end'),n('x'),n('y')],edges:[['s','end'],['x','y'],['y','x']].map(([from,to])=>({from,to,label:'',steps:[]}))};
  assert.equal(projectActions(cyclic).graph,cyclic);
 });
+
+test('action locomotives touch true rail points and do not change any route, in both layouts',()=>{
+ const {projectActions,decorateTracks,optimize,polyline}=require('../media/railway-layout');
+ const source=parse(fs.readFileSync(path.join(__dirname,'fixtures','converging-flow.drakon'),'utf8'),'.drakon'),g=projectActions(source).graph;
+ for(const wrapped of [false,true]){
+  const geometry=optimize(g,1300,wrapped).geometry,decor=decorateTracks(g,geometry,wrapped);let count=0;
+  for(const [i,r] of decor.entries()){
+   const edge=g.edges[i],original=route(geometry.positions.get(edge.from),geometry.positions.get(edge.to),i,geometry,wrapped);
+   assert.equal(r.d,original.d);if(!r.train)continue;count++;
+   assert.ok(edge.caption);
+   const p=polyline(r.d);
+   function onSegment(q,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=((q[0]-a[0])*dx+(q[1]-a[1])*dy)/(dx*dx+dy*dy);return t>=-1e-6&&t<=1+1e-6&&Math.hypot(q[0]-a[0]-dx*t,q[1]-a[1]-dy*t)<1e-5;}
+   for(const [j,contact] of r.train.contacts.entries()){
+    assert.ok(p.slice(1).some((b,k)=>onSegment(contact,p[k],b)),'contact on actual path');
+    const wheel=r.train.wheels[j];assert.ok(Math.abs(Math.hypot(wheel.cx-contact[0],wheel.cy-contact[1])-wheel.r)<1e-6);
+   }
+   for(const a of geometry.positions.values()){const b=r.train.bounds;assert.ok(b[2]<a.x||b[0]>a.x+W||b[3]<a.y||b[1]>a.y+H,'locomotive outside every station allocation');}
+  }
+  assert.ok(count>0);if(!wrapped)assert.equal(count,8);
+  assert.deepEqual(decor,decorateTracks(g,geometry,wrapped));
+ }
+});
