@@ -89,7 +89,7 @@ async function checkPetri(browser,checked){
 }
 async function checkRailwayProgramming(browser,checked){
  const {makeRailwayProgrammingHtml}=require('../src/railway-programming-preview'),view=makeRailwayProgrammingHtml({asWebviewUri:f=>f,cspSource},ORIGIN+'/media','rp-test',(p,f)=>p+'/'+f);
- const engine=require('../media/railway-programming-engine'),source=fs.readFileSync(path.join(root,'examples/order.railway.json'),'utf8'),reference=engine.parseRailway(source);
+ const engine=require('../media/railway-programming-engine'),source=fs.readFileSync(path.join(root,'examples/order.railway'),'utf8'),reference=engine.parseRailway(source);
  const page=await browser.newPage({viewport:{width:1500,height:900}}),errors=[],unexpected=[];
  try{
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
