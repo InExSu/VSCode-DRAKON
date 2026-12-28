@@ -131,7 +131,7 @@ async function checkRailwayProgramming(browser,checked){
    await page.waitForFunction(id=>document.querySelector('#rp-png').dataset.exportState==='saved'&&+document.querySelector('#rp-png').dataset.exportId===id,m.requestId);
    return {bytes,info};
   }
-  await page.locator('#rp-theme').selectOption('dark');const full=await exportRp();
+  await page.locator('#rp-theme').selectOption('dark');assert.equal(await page.locator('[data-station=depot] [data-symbol=decision]').count(),1);assert.equal(await page.locator('[data-symbol=action]').count(),0);const full=await exportRp();
   assert.ok(full.info.colors['255,220,108']>10,'current station gold pixels');
   assert.deepEqual([full.info.w,full.info.h],(await page.locator('#rp-map').getAttribute('viewBox')).split(' ').slice(2).map(Number));assert.ok(full.info.colors['114,188,255']>10,'visited blue pixels');
   assert.ok(full.info.colors['14,26,33']>1000,'dark background');
@@ -179,7 +179,7 @@ async function checkRailwayProgramming(browser,checked){
   assert.equal((await evidence()).station,'depot');assert.deepEqual(await page.locator('.rp-track.witness').evaluateAll(es=>es.map(e=>e.dataset.track)),['reserve','bad']);assert.equal(await page.locator('.rp-station.failure').getAttribute('data-station'),'end');
   await page.locator('#rp-next').click();await page.locator('#rp-next').click();assert.equal((await evidence()).station,'end');assert.equal((await evidence()).data.paid,false);
   await page.locator('#rp-theme').selectOption('light');const witnessPng=await exportRp();assert.ok(witnessPng.info.colors['132,28,175']>10,'witness purple preserved');assert.ok(witnessPng.info.colors['234,241,239']>1000,'light background');
-  assert.ok(await page.locator('#rp-map [data-symbol="station"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="depot"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="terminal"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="guard"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="action"]').count()>0);
+  assert.ok(await page.locator('#rp-map [data-symbol="station"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="decision"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="terminal"]').count()>0);assert.ok(await page.locator('#rp-map [data-symbol="guard"]').count()>0);assert.equal(await page.locator('#rp-map [data-symbol="action"]').count(),0);assert.match(await page.locator('[data-station=reserved] title').textContent(),/Развилка:/);assert.match(await page.locator('[data-track=reserve] title').textContent(),/effect: reserveStock/);
   await page.locator('#rp-svg').click();const svgRequest=await page.evaluate(()=>hostMessages.at(-1));assert.equal(svgRequest.type,'saveSvg');assert.equal(svgRequest.at,2);assert.equal(svgRequest.theme,'light');
   const svgText=require('../src/railway-programming-preview').buildSvgFrame(JSON.stringify(modified),svgRequest).toString();
   assert.equal(await page.locator('#rp-map').evaluate((live,text)=>{
@@ -196,6 +196,25 @@ async function checkRailwayProgramming(browser,checked){
   await send(4,'{"version":1,"version":1}');await page.waitForFunction(()=>!document.querySelector('#rp-error').hidden);assert.match(await page.locator('#rp-error').textContent(),/Duplicate JSON key/);
   const hostile=JSON.parse(source);hostile.name='<img src=x onerror=alert(1)>';hostile.stations[0].label='<script>alert(1)</script>';
   await send(5,JSON.stringify(hostile));await page.waitForFunction(()=>document.querySelector('#rp-title').textContent.includes('<img'));assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('#rp-title').textContent(),hostile.name);
+  // Author-provided labels, with exact event IDs as <option value> and
+  // raw evidence; old unlabeled files continue to show their IDs.
+  const labeled=JSON.parse(fs.readFileSync(path.join(root,'examples/order-labeled.ru.railway'),'utf8'));
+  await send(6,JSON.stringify(labeled));await page.waitForFunction(()=>document.querySelector('#rp-event option[value=reserve]')?.textContent.includes('Зарезервировать товар'));
+  assert.equal(await page.locator('#rp-event option[value=reserve]').textContent(),'Зарезервировать товар [reserve]');
+  assert.match(await page.locator('#rp-signals').textContent(),/Зарезервировать товар \[reserve\].*Товар зарезервирован \[reserved\]/);
+  await event('reserve');assert.equal((await evidence()).event,'reserve');assert.equal((await evidence()).station,'reserved');
+  assert.match(await page.locator('#rp-current-station').textContent(),/Товар зарезервирован \[reserved\]/);assert.match(await page.locator('#rp-current-event').textContent(),/Зарезервировать товар \[reserve\]/);
+  assert.match(await page.locator('#rp-trace').textContent(),/Зарезервировать товар.*Депо: новый заказ.*Товар зарезервирован/);
+  assert.match(await page.locator('[data-track=reserve] title').textContent(),/Зарезервировать товар .*reserve/);assert.equal(await page.locator('[data-station=reserved] [data-symbol=decision]').count(),1);assert.equal(await page.locator('[data-symbol=action]').count(),0);
+  const mutatedLabels=structuredClone(labeled);mutatedLabels.tracks.push({id:'bad',from:'reserved',to:'end',on:'skip'});mutatedLabels.eventLabels.skip='Пропустить оплату';
+  await send(7,JSON.stringify(mutatedLabels));await page.waitForFunction(()=>document.querySelector('#rp-event option[value=skip]')?.textContent.includes('Пропустить оплату'));await page.locator('#rp-check').click();
+  const labeledFinding=page.locator('#rp-findings li').filter({hasText:'unpaidFinish'});assert.match(await labeledFinding.textContent(),/Заказ завершён \[end\]/);
+  await labeledFinding.getByRole('button',{name:'Показать контрпример'}).click();await page.locator('#rp-next').click();await page.locator('#rp-next').click();assert.match(await page.locator('#rp-current-event').textContent(),/Пропустить оплату \[skip\]/);assert.equal((await evidence()).event,'skip');assert.equal((await evidence()).data.paid,false);
+  if(process.env.RP_LABEL_SCREENSHOT){await page.locator('aside').evaluate(e=>{e.scrollTop=0;});await page.screenshot({path:process.env.RP_LABEL_SCREENSHOT});}
+  const english=fs.readFileSync(path.join(root,'examples/order-labeled.en.railway'),'utf8');await send(8,english);await page.waitForFunction(()=>document.querySelector('#rp-event option[value=reserve]')?.textContent==='Reserve stock [reserve]');assert.match(await page.locator('#rp-current-station').textContent(),/New order \[depot\]/);
+  labeled.eventLabels.reserve='<img src=x onerror=alert(1)>';await send(9,JSON.stringify(labeled));await page.waitForFunction(()=>document.querySelector('#rp-event option[value=reserve]')?.textContent.includes('<img'));assert.equal(await page.locator('img').count(),0);
+  await send(10,source);await page.waitForFunction(()=>document.querySelector('#rp-event option[value=reserve]')?.textContent==='reserve');
+  checked('Railway authored RU/EN display labels in dropdown, signals, state, traces, witness and map; exact model IDs, legacy fallback and inert text');
   assert.deepEqual(await page.evaluate(()=>hostMessages.map(m=>m.type)),['ready','savePng','savePng','openSource','savePng','saveSvg']);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
   checked('Executable railway exact counterexample replay and track IDs, ambiguous red signals, parallel tracks, revision reset, invalid/injection safety and no host writes');
  }finally{await page.close();}

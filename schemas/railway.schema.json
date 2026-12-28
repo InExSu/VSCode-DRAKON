@@ -137,6 +137,20 @@
           }
         }
       }
+    },
+    "eventLabels": {
+      "type": "object",
+      "description": "Optional authored event display labels. Keys must match declared tracks[].on; never change event IDs.",
+      "maxProperties": 512,
+      "propertyNames": {
+        "$ref": "#/definitions/id"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[^\\x00-\\x1f\\x7f]*\\S[^\\x00-\\x1f\\x7f]*$"
+      }
     }
   },
   "definitions": {

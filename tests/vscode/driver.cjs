@@ -46,6 +46,7 @@ async function execute(op,value){
     case 'rpZoomMinus':await frame.locator('#rp-zoom-minus').press('Enter');return true;
     case 'rpZoomReset':await frame.locator('#rp-zoom-reset').press('Enter');return true;
     case 'rpZoomFit':await frame.locator('#rp-zoom-fit').press('Enter');return true;
+    case 'rpLabels':return frame.locator('#rp-event').evaluate(el=>({options:[...el.options].map(o=>[o.value,o.textContent]),station:document.querySelector('#rp-current-station').textContent,event:document.querySelector('#rp-current-event').textContent,signals:document.querySelector('#rp-signals').textContent,trace:document.querySelector('#rp-trace').textContent}));
     case 'rpState':return frame.locator('#rp-state').evaluate(el=>({value:JSON.parse(el.textContent),step:document.querySelector('#rp-step').textContent}));
     case 'rpOpenSource':await frame.locator('#rp-open-source').press('Enter');return true;
     case 'rpError':return frame.locator('#rp-error').textContent();
