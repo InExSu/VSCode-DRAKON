@@ -17,3 +17,11 @@ test('save only a selected PNG and atomically replace a symlink without touching
   assert.deepEqual((await fs.readdir(dir)).sort(),['render.png','source.drakon']);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('no-clobber PNG commit rejects a destination that appeared without confirmation',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'drakon-png-no-clobber-'));
+ try{const filename=path.join(dir,'map.png');await fs.writeFile(filename,'existing');
+  await assert.rejects(savePngFile(filename,decodePng(image),{replace:false}),/EEXIST/);
+  assert.equal(await fs.readFile(filename,'utf8'),'existing');assert.deepEqual(await fs.readdir(dir),['map.png']);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

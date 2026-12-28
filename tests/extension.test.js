@@ -6,7 +6,7 @@ const path = require('node:path');
 const Module = require('node:module');
 const {setTimeout:sleep} = require('node:timers/promises');
 const source=fs.readFileSync(path.join(__dirname,'fixtures','minimal.drakon'),'utf8');
-function uri(name) {return {scheme:'file',toString:()=>name};}
+function uri(name) {return {scheme:'file',path:name,fsPath:name,toString:()=>name};}
 function signal() {
   const handlers=new Set();
   return Object.assign(handler=>{handlers.add(handler);return {dispose(){handlers.delete(handler);}};},
@@ -15,7 +15,7 @@ function signal() {
 function harness(kind="drakon") {
   const events={message:signal(),document:signal(),create:signal(),change:signal(),delete:signal(),dispose:signal()};
   const messages=[];const file=uri('/test/scheme.'+kind);let disk=source, buffer=source, failRead=false, delayRead=0;
-  let providers=[],providerEntry,watcherDisposed=false,writes=0,dialogCalls=0,dialogResult;
+  let providers=[],providerEntry,watcherDisposed=false,writes=0,dialogCalls=0,dialogResult,openSourceCalls=[],commands=new Map(),warningResult,warningCalls=0;
   const workspace={
     onDidChangeTextDocument:events.document,
     fs:{
@@ -28,7 +28,8 @@ function harness(kind="drakon") {
   };
   const fake={workspace,Uri:{joinPath:(u,...xs)=>uri(u.toString()+'/'+xs.join('/'))},
     RelativePattern:class{constructor(base,pattern){this.base=base;this.pattern=pattern;}},
-    window:{showSaveDialog:async options=>{dialogCalls++;return dialogResult;},registerCustomEditorProvider:(name,provider,options)=>{providers.push({name,provider,options});return {dispose(){}};}}};
+    ViewColumn:{Beside:-2,Active:-1},commands:{registerCommand:(id,f)=>{commands.set(id,f);return {dispose(){}}},executeCommand:async(...args)=>{openSourceCalls.push(args);}},
+    window:{tabGroups:{all:[]},showTextDocument:async(doc,opts)=>{openSourceCalls.push([doc,opts]);},showWarningMessage:async()=>{warningCalls++;return warningResult;},showSaveDialog:async options=>{dialogCalls++;return dialogResult;},registerCustomEditorProvider:(name,provider,options)=>{providers.push({name,provider,options});return {dispose(){}};}}};
   const original=Module._load;
   let extension;
   try {Module._load=function(id,...args){if(id==='vscode')return fake;return original.call(this,id,...args);};extension=require('../src/extension');}
@@ -42,7 +43,7 @@ function harness(kind="drakon") {
   providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonRailwayPetriModelChecker.dslPreview':kind==='railway'?'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview':kind==='railway.json'?'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview':kind==='petri.json'?'inexsu.drakonRailwayPetriModelChecker.petriPreview':'inexsu.drakonRailwayPetriModelChecker.nativePreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
-    get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
+    commands,openSourceCalls,get warningCalls(){return warningCalls;},chooseWarning(result){warningResult=result;},get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
     disk(value){disk=value;},buffer(value){buffer=value;},
     readFail(value){failRead=value;},delay(value){delayRead=value;}};
 }
@@ -167,8 +168,8 @@ test('migration: new Marketplace and registry IDs are disjoint from legacy, lock
   const types=manifest.contributes.customEditors.map(e=>e.viewType);
   assert.equal(new Set(types).size,5);
   for(const old of ['inexsu.drakonPreview','inexsu.drakonDslPreview','inexsu.petriPreview'])assert.ok(!types.includes(old));
-  assert.deepEqual(manifest.activationEvents,types.map(t=>'onCustomEditor:'+t));
-  assert.equal(manifest.contributes.commands,undefined);assert.equal(manifest.contributes.configuration,undefined);
+  assert.deepEqual(manifest.activationEvents,[...types.map(t=>'onCustomEditor:'+t),'onCommand:inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram','onCommand:inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram']);
+  assert.deepEqual(manifest.contributes.commands,[{command:'inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram',title:'Схема ЖД',icon:'$(graph)'},{command:'inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram',title:'ДРАКОН',icon:'$(graph)'}]);assert.equal(manifest.contributes.configuration,undefined);
 });
 
 test('Railway Programming custom editor only reads exact model text, invalidates stale revisions and has no command bridge',async()=>{
@@ -178,7 +179,7 @@ test('Railway Programming custom editor only reads exact model text, invalidates
  h.buffer(value);h.events.message.fire({type:'ready'});await sleep(150);
  assert.equal(h.messages.at(-1).type,'rp-document');assert.equal(h.messages.at(-1).source,value);
  const before=h.messages.length;
- for(const m of [{type:'dispatch',event:'reserve'},{type:'write',path:'/tmp/target'},{type:'ready'},{type:'savePng',data:'bad'}])h.events.message.fire(m);
+ for(const m of [{type:'dispatch',event:'reserve'},{type:'write',path:'/tmp/target'},{type:'ready'}])h.events.message.fire(m);
  assert.equal(h.messages.length,before);assert.equal(h.writes,0);assert.equal(h.dialogCalls,0);
  h.document.isDirty=true;h.buffer(value.replace('Обработка заказа','Обновлено'));h.events.document.fire({document:h.document});
  assert.equal(h.messages.at(-1).type,'rp-loading');await sleep(150);assert.match(h.messages.at(-1).source,/Обновлено/);
@@ -196,4 +197,36 @@ test('short .railway is registered as default but legacy .railway.json remains o
  h.buffer(source);h.events.message.fire({type:'ready'});await sleep(150);
  assert.equal(h.messages.at(-1).type,'rp-document');assert.equal(h.messages.at(-1).source,source);assert.equal(h.writes,0);
  h.events.dispose.fire();
+});
+
+test('Railway source button opens only current document in native editor; scoped command returns to matching graph',async()=>{
+ const h=harness('railway'),source=fs.readFileSync(path.join(__dirname,'../examples/order.railway'),'utf8');
+ h.buffer(source);h.events.message.fire({type:'ready'});await sleep(150);const revision=h.messages.at(-1).revision;
+ h.events.message.fire({type:'openSource',revision:revision-1});h.events.message.fire({type:'openSource',revision,path:'/wrong'});assert.equal(h.openSourceCalls.length,0);
+ h.events.message.fire({type:'openSource',revision});await sleep(20);assert.equal(h.openSourceCalls.length,1);assert.equal(h.openSourceCalls[0][0],h.document);assert.equal(h.openSourceCalls[0][1].viewColumn,-2);
+ const command=h.commands.get('inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram');await command(uri('/x/ordinary.json'));assert.equal(h.openSourceCalls.length,1);
+ await command(h.file);assert.equal(h.openSourceCalls.at(-1)[2],'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview');
+ await command(uri('/x/file.railway.json'));assert.equal(h.openSourceCalls.at(-1)[2],'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview');assert.equal(h.writes,0);h.events.dispose.fire();
+});
+test('Railway PNG bridge accepts only current valid requests, cancellation and explicit overwrite',async()=>{
+ const h=harness('railway'),data='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh/oAAAAASUVORK5CYII=';
+ h.buffer(fs.readFileSync(path.join(__dirname,'../examples/order.railway'),'utf8'));h.events.message.fire({type:'ready'});await sleep(150);const revision=h.messages.at(-1).revision;
+ const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'rp-png-'));
+ try{
+  const file=path.join(temp,'map.png'),send=async(requestId,extra={})=>{h.events.message.fire({type:'savePng',requestId,revision,view:'railway-programming',data,...extra});await sleep(70);return h.messages.at(-1);};
+  assert.equal((await send(1,{path:'/forged'})).ok,false);assert.equal(h.dialogCalls,0);
+  assert.equal((await send(2,{revision:revision-1})).ok,false);assert.equal(h.dialogCalls,0);
+  assert.equal((await send(3)).cancelled,true);assert.equal(fs.readdirSync(temp).length,0);
+  h.choosePng({scheme:'file',fsPath:file});assert.equal((await send(4)).ok,true);assert.equal(fs.readFileSync(file).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  fs.writeFileSync(file,'existing');assert.equal((await send(5)).cancelled,true);assert.equal(h.warningCalls,1);assert.equal(fs.readFileSync(file,'utf8'),'existing');
+  h.chooseWarning('Заменить');assert.equal((await send(6)).ok,true);assert.equal(h.warningCalls,2);assert.equal(fs.readFileSync(file).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+ }finally{fs.rmSync(temp,{recursive:true,force:true});h.events.dispose.fire();}
+});
+
+test('native DRAKON source command opens the root JSON and rejects stale/unknown children, not DSL',async()=>{
+ const h=harness();h.events.message.fire({type:'ready'});await sleep(150);const revision=h.messages.at(-1).revision;
+ for(const m of [{type:'openSource',revision:revision-1,machine:null},{type:'openSource',revision,machine:'../wrong'},{type:'openSource',revision,machine:null,path:'bad'}])h.events.message.fire(m);
+ assert.equal(h.openSourceCalls.length,0);h.events.message.fire({type:'openSource',revision,machine:null});await sleep(20);assert.equal(h.openSourceCalls[0][0],h.document);
+ const command=h.commands.get('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram');await command(uri('/x/model.dsl'));assert.equal(h.openSourceCalls.length,1);await command(h.file);assert.equal(h.openSourceCalls.at(-1)[2],'inexsu.drakonRailwayPetriModelChecker.nativePreview');await command(uri('/x/file.drakon.json'));assert.equal(h.openSourceCalls.at(-1)[2],'inexsu.drakonRailwayPetriModelChecker.nativePreview');
+ h.events.dispose.fire();const d=harness('dsl');d.buffer('# Test\n  Action');d.events.message.fire({type:'ready'});await sleep(150);d.events.message.fire({type:'openSource',revision:d.messages.at(-1).revision,machine:null});await sleep(20);assert.equal(d.openSourceCalls.length,0);d.events.dispose.fire();
 });

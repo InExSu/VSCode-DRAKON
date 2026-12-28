@@ -13,3 +13,5 @@ aside{width:330px;max-width:45%;overflow:auto;padding:12px;background:var(--pane
 @media(max-width:700px){main{flex-direction:column}.rp-map{min-height:35%}aside{width:100%;max-width:none;max-height:55%;border-left:0;border-top:1px solid var(--rail)}}
 
 .rp-train{display:none;fill:var(--current);stroke:var(--bg);stroke-width:1}.rp-station.current .rp-train{display:block}
+
+header .rp-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap}header #rp-graph[aria-pressed=true]{opacity:1;border-color:var(--current);font-weight:600}

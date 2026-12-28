@@ -12,11 +12,11 @@
   const sourceView=byId('source-text'), themeSelect=byId('theme');
   const controls = ['minus','reset','plus','fit-view','home'].map(byId);
   let widget, current, pending, renderedRevision = -1, running = false, layoutDirty = false, zoom = 10000;
-  const pngButton=byId('save-png'),readyWidgets=new WeakSet();let exporting=false,pngWidget,pngRequestId=0;
+  const pngButton=byId('save-png'),openSourceButton=byId('open-native-source'),readyWidgets=new WeakSet();let exporting=false,pngWidget,pngRequestId=0;
   pngButton.dataset.exportId='0';pngButton.dataset.exportState='idle';
   // Bound raster allocation; large maps are scaled to fit, never cropped.
-  const rasterScale=(w,h)=>Math.floor(10000*Math.min(1,8192/w,8192/h,Math.sqrt(24000000/(w*h))))/10000;
-  function updateExportButton(){const target=focusedWidget();pngButton.disabled=exporting||running||(viewMode==='railway'?!railway.valid():viewMode!=='diagram'||!valid||!target||!readyWidgets.has(target));}
+  const {rasterScale}=window.RailwayRaster;
+  function updateExportButton(){openSourceButton.hidden=dsl;openSourceButton.disabled=running||renderedRevision<0||dsl;const target=focusedWidget();pngButton.disabled=exporting||running||(viewMode==='railway'?!railway.valid():viewMode!=='diagram'||!valid||!target||!readyWidgets.has(target));}
   const palette = {
     light:{background:'#f5f6f8',iconBack:'#ffffff',iconBorder:'#53677b',color:'#172b3a',backText:'#172b3a',lineColor:'#33495b',
       branch:['#e2e8f0','#516578'],decision:['#fff0b8','#956400'],loop:['#eee4ff','#7554a8'],call:['#d8f5ee','#287d67'],wait:['#fce0eb','#995576']},
@@ -384,6 +384,7 @@
   enable(false);
   applyTheme(); updateView();
   for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['petri-view','petri'],['json-view','json']])byId(id).addEventListener('click',()=>{viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
+  openSourceButton.addEventListener('click',()=>{if(!openSourceButton.disabled){const loc=location();api.postMessage({type:'openSource',revision:renderedRevision,machine:loc.path.length?loc.trail.at(-1):null});}});
   byId('focus-parent').addEventListener('click',()=>setFocus(focus.slice(0,-1),true));
   themeSelect.addEventListener('change',()=>{themeMode=themeSelect.value;applyTheme();});
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
@@ -416,7 +417,7 @@
     updateExportButton();setStatus('Сохранение PNG…');
     try{
       let canvas;const mode=viewMode;
-      if(mode==='railway')canvas=railway.exportCanvas(rasterScale);
+      if(mode==='railway')canvas=railway.exportCanvas();
       else{
         // Dedicated detached widget at a stable 100% render configuration:
         // the live canvas may be zoomed, panned, hovered or selecting a call.

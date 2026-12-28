@@ -38,7 +38,10 @@ async function execute(op,value){
       throw Error('Timeout: actual Railway Programming editor '+value);
     }
     case 'rpEvent':await frame.locator('#rp-event').selectOption(value);await frame.locator('#rp-dispatch').press('Enter');return true;
-    case 'rpState':return frame.locator('#rp-state').evaluate(el=>({value:JSON.parse(el.textContent),step:document.querySelector('#rp-step').textContent,source:document.querySelector('#rp-source').textContent}));
+    case 'rpState':return frame.locator('#rp-state').evaluate(el=>({value:JSON.parse(el.textContent),step:document.querySelector('#rp-step').textContent}));
+    case 'rpOpenSource':await frame.locator('#rp-open-source').press('Enter');return true;
+    case 'rpError':return frame.locator('#rp-error').textContent();
+    case 'nativeOpenSource':await frame.locator('#open-native-source').press('Enter');return true;
     case 'rpCheck':await frame.locator('#rp-check').press('Enter');return frame.locator('#rp-report').textContent();
     case 'rpPrev':await frame.locator('#rp-prev').press('Enter');return true;
     case 'findPetri':{
@@ -105,8 +108,9 @@ async function execute(op,value){
     case 'railZoom':return {label:await frame.locator('#reset').textContent(),transform:await frame.locator('#railway-world').getAttribute('transform')};
     case 'fit':await frame.locator('#fit-view').click();return true;
     case 'zoomPlus':await frame.locator('#plus').click();return true;
+    case 'rpSavePng':
     case 'savePng':{
-      const save=frame.locator('#save-png'),before=Number(await save.getAttribute('data-export-id'));
+      const save=frame.locator(op==='rpSavePng'?'#rp-png':'#save-png'),before=Number(await save.getAttribute('data-export-id'));
       await save.click();
       const requestId=Number(await save.getAttribute('data-export-id'));
       if(requestId!==before+1||await save.getAttribute('data-export-state')!=='saving')throw Error('No new PNG export request');
@@ -122,6 +126,7 @@ async function execute(op,value){
     case 'witness':return frame.locator('#railway-svg').evaluate(s=>({start:s.querySelector('.witness-start')?.dataset.id??null,end:s.querySelector('.witness-end')?.dataset.id??null,edges:[...s.querySelectorAll('.witness-track')].map(e=>[e.dataset.from,e.dataset.to,e.dataset.sourceKey]),hidden:document.querySelector('#railway-witness').hidden}));
     case 'logicClose':await frame.locator('#logic-close').click();return true;
     case 'logicReport':return frame.locator('#logic-panel').evaluate(el=>({hidden:el.hidden,state:el.dataset.state,title:el.querySelector('#logic-title').textContent,summary:el.querySelector('#logic-summary').textContent,codes:[...el.querySelectorAll('[data-code]')].map(n=>n.dataset.code),text:el.querySelector('#logic-findings').textContent}));
+    case 'rpPngStatus':return frame.locator('#rp-png').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#rp-status').textContent}));
     case 'pngStatus':return frame.locator('#save-png').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#status').textContent}));
     case 'railBands':return Number(await frame.locator('#railway-svg').getAttribute('data-bands'));
     case 'location':return frame.locator('#location').textContent();
