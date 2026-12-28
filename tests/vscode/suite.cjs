@@ -304,8 +304,10 @@ async function run(){
 
 
 
-    const railwayFile=path.join(work,'order.railway.json'),railwaySource=await fs.readFile(path.join(ext.extensionPath,'examples/order.railway.json'),'utf8');
-    await fs.writeFile(railwayFile,railwaySource);await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(railwayFile),'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview');
+    const railwayFile=path.join(work,'order.railway'),railwaySource=await fs.readFile(path.join(ext.extensionPath,'examples/order.railway'),'utf8');
+    assert.equal(railwaySource,await fs.readFile(path.join(ext.extensionPath,'examples/order.railway.json'),'utf8'));
+    await fs.writeFile(railwayFile,railwaySource);await vscode.commands.executeCommand('vscode.open',vscode.Uri.file(railwayFile));
+    await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonRailwayPetriModelChecker.railwayFilePreview','short .railway default custom editor');
     await ui.call('findRailwayProgramming','Обработка заказа');
     await ui.call('rpEvent','finish');assert.match((await ui.call('rpState')).step,/blocked/);
     for(const event of ['reserve','paid','finish'])await ui.call('rpEvent',event);
@@ -314,7 +316,25 @@ async function run(){
     assert.match(await ui.call('rpCheck'),/^pass/);assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
     const changedRailway=railwaySource.replace('Обработка заказа','Новое железнодорожное задание');await fs.writeFile(railwayFile+'.tmp',changedRailway);await fs.rename(railwayFile+'.tmp',railwayFile);
     await ui.call('findRailwayProgramming','Новое железнодорожное задание');assert.equal((await ui.call('rpState')).value.station,'depot');
-    console.log('DESKTOP OK Railway Programming custom editor, real event and replay, successful check, unchanged source and revision reset');
+    const shortRailwayUri=vscode.Uri.file(railwayFile);
+    await vscode.commands.executeCommand('vscode.openWith',shortRailwayUri,'default');
+    await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===shortRailwayUri.toString()&&vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputText,'short Railway can reopen in Text Editor');
+    assert.equal(vscode.window.activeTextEditor.document.getText(),changedRailway);
+    await vscode.commands.executeCommand('vscode.openWith',shortRailwayUri,'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview');
+    await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonRailwayPetriModelChecker.railwayFilePreview','short Railway can reopen in the custom editor');
+    await ui.call('findRailwayProgramming','Новое железнодорожное задание');
+    const legacyRailwayFile=path.join(work,'order.railway.json'),legacyUri=vscode.Uri.file(legacyRailwayFile);
+    await fs.writeFile(legacyRailwayFile,railwaySource);await vscode.commands.executeCommand('vscode.open',legacyUri);
+    await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===legacyUri.toString()&&vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputText,'legacy Railway opens text by default');
+    await vscode.commands.executeCommand('vscode.openWith',legacyUri,'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview');
+    await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview','legacy Railway optional custom editor');
+    await ui.call('findRailwayProgramming','Обработка заказа');await ui.call('rpEvent','reserve');assert.equal((await ui.call('rpState')).value.station,'reserved');
+    const genericJsonUri=vscode.Uri.file(path.join(work,'ordinary.json'));await fs.writeFile(genericJsonUri.fsPath,railwaySource);
+    await vscode.commands.executeCommand('vscode.open',genericJsonUri);
+    await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===genericJsonUri.toString()&&vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputText,'ordinary JSON stays text even with Railway model content');
+    assert.equal(vscode.window.activeTextEditor.document.getText(),railwaySource);
+    assert.equal(await fs.readFile(legacyRailwayFile,'utf8'),railwaySource);
+    console.log('DESKTOP OK Railway short .railway default, legacy text/optional editor, ordinary JSON text, real event and replay, successful check, unchanged source and revision reset');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }
 }

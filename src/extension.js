@@ -19,7 +19,9 @@ function activate(context) {
     {supportsMultipleEditorsPerDocument:true, webviewOptions:{retainContextWhenHidden:true}}));
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.dslPreview',provider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.petriPreview',createPetriProvider(vscode,context.extensionUri),{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
-  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview',createRailwayProgrammingProvider(vscode,context.extensionUri),{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
+  const railwayProvider=createRailwayProgrammingProvider(vscode,context.extensionUri);
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview',railwayProvider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.railwayFilePreview',railwayProvider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
 }
 
 class DrakonPreviewProvider {

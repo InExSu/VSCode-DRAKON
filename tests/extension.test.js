@@ -39,7 +39,7 @@ function harness(kind="drakon") {
     onDidDispose:events.dispose};
   const context={extensionUri:uri('/extension'),subscriptions:[]};
   extension.activate(context);
-  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonRailwayPetriModelChecker.dslPreview':kind==='railway.json'?'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview':kind==='petri.json'?'inexsu.drakonRailwayPetriModelChecker.petriPreview':'inexsu.drakonRailwayPetriModelChecker.nativePreview'));
+  providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonRailwayPetriModelChecker.dslPreview':kind==='railway'?'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview':kind==='railway.json'?'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview':kind==='petri.json'?'inexsu.drakonRailwayPetriModelChecker.petriPreview':'inexsu.drakonRailwayPetriModelChecker.nativePreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
     get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
@@ -165,7 +165,7 @@ test('migration: new Marketplace and registry IDs are disjoint from legacy, lock
   assert.equal(lock.name,manifest.name);assert.equal(lock.version,manifest.version);
   assert.equal(lock.packages[''].name,manifest.name);assert.equal(lock.packages[''].version,manifest.version);
   const types=manifest.contributes.customEditors.map(e=>e.viewType);
-  assert.equal(new Set(types).size,4);
+  assert.equal(new Set(types).size,5);
   for(const old of ['inexsu.drakonPreview','inexsu.drakonDslPreview','inexsu.petriPreview'])assert.ok(!types.includes(old));
   assert.deepEqual(manifest.activationEvents,types.map(t=>'onCustomEditor:'+t));
   assert.equal(manifest.contributes.commands,undefined);assert.equal(manifest.contributes.configuration,undefined);
@@ -183,4 +183,17 @@ test('Railway Programming custom editor only reads exact model text, invalidates
  h.document.isDirty=true;h.buffer(value.replace('Обработка заказа','Обновлено'));h.events.document.fire({document:h.document});
  assert.equal(h.messages.at(-1).type,'rp-loading');await sleep(150);assert.match(h.messages.at(-1).source,/Обновлено/);
  h.events.dispose.fire();assert.equal(h.events.document.size,0);
+});
+
+test('short .railway is registered as default but legacy .railway.json remains optional; no generic JSON selector',async()=>{
+ const manifest=require('../package.json'),editors=manifest.contributes.customEditors;
+ assert.deepEqual(editors.find(e=>e.viewType.endsWith('.railwayFilePreview')),{viewType:'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview',displayName:'DRAKON Preview — Railway Programming',selector:[{filenamePattern:'*.railway'}],priority:'default'});
+ assert.deepEqual(editors.find(e=>e.viewType.endsWith('.railwayProgrammingPreview')).selector,[{filenamePattern:'*.railway.json'}]);
+ assert.equal(editors.find(e=>e.viewType.endsWith('.railwayProgrammingPreview')).priority,'option');
+ assert.ok(editors.every(e=>e.selector.every(s=>s.filenamePattern!=='*.json')));
+ const h=harness('railway'),source=fs.readFileSync(path.join(__dirname,'../examples/order.railway'),'utf8');
+ assert.equal(source,fs.readFileSync(path.join(__dirname,'../examples/order.railway.json'),'utf8'));
+ h.buffer(source);h.events.message.fire({type:'ready'});await sleep(150);
+ assert.equal(h.messages.at(-1).type,'rp-document');assert.equal(h.messages.at(-1).source,source);assert.equal(h.writes,0);
+ h.events.dispose.fire();
 });

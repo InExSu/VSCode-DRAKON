@@ -90,8 +90,9 @@ function validateEntries(entries) {
   assert.deepEqual(m.contributes.customEditors[1],{viewType:'inexsu.drakonRailwayPetriModelChecker.dslPreview',displayName:'DRAKON Preview',selector:[{filenamePattern:'*.dsl'}],priority:'option'});
   assert.deepEqual(m.contributes.customEditors[2],{viewType:'inexsu.drakonRailwayPetriModelChecker.petriPreview',displayName:'DRAKON Preview — Сеть Петри',selector:[{filenamePattern:'*.petri.json'}],priority:'option'});
   assert.deepEqual(m.contributes.customEditors[3],{viewType:'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview',displayName:'DRAKON Preview — Railway Programming',selector:[{filenamePattern:'*.railway.json'}],priority:'option'});
-  assert.deepEqual(m.activationEvents,m.contributes.customEditors.map(e=>'onCustomEditor:'+e.viewType),'Activation events must exactly match the four view types');
-  assert.equal(new Set(m.contributes.customEditors.map(e=>e.viewType)).size,4);
+  assert.deepEqual(m.contributes.customEditors[4],{viewType:'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview',displayName:'DRAKON Preview — Railway Programming',selector:[{filenamePattern:'*.railway'}],priority:'default'});
+  assert.deepEqual(m.activationEvents,m.contributes.customEditors.map(e=>'onCustomEditor:'+e.viewType),'Activation events must exactly match the five view types');
+  assert.equal(new Set(m.contributes.customEditors.map(e=>e.viewType)).size,5);
   assert.equal(m.license,'MIT');
   assert.equal(m.icon,'assets/icon.png');
   assert.equal(sha256(entries.get('extension/assets/drakon-hero.png')), '40f2ab1a6611132bfa156731bb9a439f444e5d6cb759f25866aa2650450c75c0');

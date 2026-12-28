@@ -30,7 +30,8 @@
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.nativePreview",
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.dslPreview",
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.petriPreview",
-    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview"
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview",
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.railwayFilePreview"
   ],
   "contributes": {
     "customEditors": [
@@ -76,6 +77,16 @@
           }
         ],
         "priority": "option"
+      },
+      {
+        "viewType": "inexsu.drakonRailwayPetriModelChecker.railwayFilePreview",
+        "displayName": "DRAKON Preview — Railway Programming",
+        "selector": [
+          {
+            "filenamePattern": "*.railway"
+          }
+        ],
+        "priority": "default"
       }
     ]
   },
