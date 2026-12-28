@@ -178,3 +178,34 @@ test('straight converging DAG reserves separate virtual lanes without modifying 
  assert.equal(JSON.stringify(g),source);assert.deepEqual(layout(g,1300,false),base);
  const wrap=optimize(g,970,true,3);assert.equal(wrap.geometry.columns,3);assert.equal(wrap.geometry.routes,undefined);
 });
+
+test('action tracks preserve every original edge and action in order, with reversible projection only',()=>{
+ const {projectActions,railText}=require('../media/railway-layout');
+ const g=parse('# Multi action chain\n  First operation\n  Second operation\n  ? Eligible?\n    да:\n      Third operation\n      Fourth operation\n    нет:\n      Fifth operation\n  Shared operation\n  Final operation\n','.dsl');
+ const original=JSON.stringify(g),p=projectActions(g);assert.ok(p.count>=5);
+ const sourceIndices=p.graph.edges.flatMap(e=>e.sourceIndices).sort((a,b)=>a-b);
+ assert.deepEqual(sourceIndices,g.edges.map((_,i)=>i),'every original edge occurs exactly once');
+ for(const e of p.graph.edges){
+  const originalEdges=e.sourceIndices.map(i=>g.edges[i]);
+  assert.equal(originalEdges[0].from,e.from);assert.equal(originalEdges.at(-1).to,e.to);
+  assert.equal(originalEdges[0].label,e.label);
+  for(let i=1;i<originalEdges.length;i++)assert.equal(originalEdges[i-1].to,originalEdges[i].from);
+  assert.deepEqual(e.sourceActions.map(a=>a.id),originalEdges.slice(0,-1).map(x=>x.to));
+  assert.deepEqual(e.sourceActions.map(a=>a.label),e.sourceActions.map(a=>g.nodes.find(n=>n.id===a.id).label));
+ }
+ const first=p.graph.edges.find(e=>e.sourceActions.some(a=>a.label==='First operation'));
+ assert.deepEqual(first.sourceActions.map(a=>a.label),['First operation','Second operation']);assert.match(railText(first),/\[2\]/);
+ assert.ok(p.graph.nodes.some(n=>n.label==='Shared operation'),'multi-incoming action stays an explicit join');
+ assert.equal(JSON.stringify(g),original);assert.deepEqual(projectActions(g),p);
+ const modes=graph('fulfillment');assert.equal(projectActions(modes).graph,modes,'model-checker mode paths are kept exact');
+ const protectedGraph={...g,edges:g.edges.map((e,i)=>i===0?{...e,sourceKey:'witness-id'}:e)};
+ assert.equal(projectActions(protectedGraph).graph,protectedGraph);
+});
+test('action projection does not hide explicit calls, loop markers, branch points, or all-action cycles',()=>{
+ const {projectActions}=require('../media/railway-layout');
+ const n=(id,type='action')=>({id,label:id,kind:'step',details:[type],calls:[]});
+ const g={profile:'flow',entry:['s'],nodes:[n('s','branch'),n('a'),n('call','insertion'),n('loop','loopbegin'),n('fork'),n('left'),n('right'),n('end','end')],edges:[['s','a'],['a','call'],['call','loop'],['loop','fork'],['fork','left'],['fork','right'],['left','end'],['right','end']].map(([from,to])=>({from,to,label:'',steps:[]}))};
+ const p=projectActions(g);assert.equal(p.count,3);for(const id of ['s','call','loop','fork','end'])assert.ok(p.graph.nodes.some(n=>n.id===id));
+ const cyclic={profile:'flow',entry:['s'],nodes:[n('s','branch'),n('end','end'),n('x'),n('y')],edges:[['s','end'],['x','y'],['y','x']].map(([from,to])=>({from,to,label:'',steps:[]}))};
+ assert.equal(projectActions(cyclic).graph,cyclic);
+});

@@ -7,7 +7,45 @@
  else root.RailwayLayout=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
  const W=170,H=52,PX=265,PY=130,M=70,BAND_GAP=70,LANE_GAP=18;
+ // A presentation-only quotient of linear ordinary action chains. The
+ // source graph remains intact: every displayed rail records the ordered
+ // original edge indices and action IDs. Mode/checker edges and explicit
+ // joins, branch points, event sources, calls and loop markers stay intact.
+ function projectActions(graph){
+  if(graph.profile!=='flow'||graph.edges.some(e=>e.sourceKey||e.source))return {graph,count:0};
+  const incoming=new Map(),outgoing=new Map();
+  for(const [i,e] of graph.edges.entries()){if(!incoming.has(e.to))incoming.set(e.to,[]);incoming.get(e.to).push(i);if(!outgoing.has(e.from))outgoing.set(e.from,[]);outgoing.get(e.from).push(i);}
+  const candidates=new Map(graph.nodes.filter(n=>n.kind==='step'&&n.details?.length===1&&n.details[0]==='action'&&!n.calls?.length&&!graph.entry.includes(n.id)&&incoming.get(n.id)?.length===1&&outgoing.get(n.id)?.length===1).map(n=>[n.id,n]));
+  const edges=[],visited=new Set(),collapsed=new Set();
+  for(const [first,e] of graph.edges.entries()){
+   if(candidates.has(e.from))continue;
+   let index=first;const indices=[],actions=[],seen=new Set();
+   while(true){
+    if(visited.has(index)||seen.has(index))return {graph,count:0};
+    visited.add(index);seen.add(index);indices.push(index);
+    const tail=graph.edges[index],action=candidates.get(tail.to);
+    if(!action){
+     const label=e.label||'',caption=actions.length?(label?label+' · ':'')+(actions.length>1?'['+actions.length+'] ':'')+actions[0].label:undefined;
+     // Record exact ordered original edges, not a guessed merged guard.
+     edges.push({...e,to:tail.to,sourceIndices:indices,sourceActions:actions,caption});break;
+    }
+    if(collapsed.has(action.id))return {graph,count:0};
+    collapsed.add(action.id);actions.push({id:action.id,label:action.label});index=outgoing.get(action.id)[0];
+   }
+  }
+  // A disconnected all-action cycle cannot be traversed from a retained
+  // node. Fail closed rather than silently losing its transitions.
+  if(visited.size!==graph.edges.length||!collapsed.size)return {graph,count:0};
+  return {graph:{...graph,nodes:graph.nodes.filter(n=>!collapsed.has(n.id)),edges},count:collapsed.size};
+ }
+ const railText=e=>{
+  if(e.caption)return e.caption.length>24?e.caption.slice(0,23)+'…':e.caption;
+  const shown=e.label.includes(' — ')?e.label.split(' — ').at(-1):e.label;
+  return shown.length>15?shown.slice(0,14)+'…':shown;
+ };
+ const columnPitch=graph=>Math.max(PX,...graph.edges.filter(e=>e.caption).map(e=>W+[...railText(e)].length*7+24));
  function layout(graph,width,wrapped,order=null,columnOverride=null){
+  const pitch=columnPitch(graph);
   const rank=new Map(),row=new Map(),rows=new Map(),out=new Map();
   for(const edge of graph.edges){if(!out.has(edge.from))out.set(edge.from,[]);out.get(edge.from).push(edge.to);}
   for(const id of graph.entry)rank.set(id,0);
@@ -22,7 +60,7 @@
   const maxColumns=maxRank+1;
   // The override is a presentation-only capacity in ranks. Never insert
   // artificial columns beyond the actual graph or change rank assignment.
-  const autoColumns=Math.min(maxColumns,Math.max(1,Math.floor((Math.max(0,width)-2*M-W)/PX)+1));
+  const autoColumns=Math.min(maxColumns,Math.max(1,Math.floor((Math.max(0,width)-2*M-W)/pitch)+1));
   const columns=wrapped?(Number.isSafeInteger(columnOverride)?Math.max(1,Math.min(maxColumns,columnOverride)):autoColumns):maxColumns;
   const bands=Math.max(1,Math.ceil((maxRank+1)/columns)),bandRows=Array(bands).fill(1),bandY=[];
   for(const [col,count] of rows){const band=Math.floor(col/columns);bandRows[band]=Math.max(bandRows[band],count);}
@@ -33,10 +71,10 @@
   for(const n of graph.nodes){
    const col=rank.get(n.id),band=Math.floor(col/columns),local=col%columns,dir=band%2===0?1:-1;
    const display=dir===1?local:columns-1-local;
-   positions.set(n.id,{x:M+display*PX,y:bandY[band]+row.get(n.id)*PY,rank:col,row:row.get(n.id),band,dir});
+   positions.set(n.id,{x:M+display*pitch,y:bandY[band]+row.get(n.id)*PY,rank:col,row:row.get(n.id),band,dir});
   }
-  let left=M,right=M+(columns-1)*PX+W;
-  const extent={w:wrapped?Math.max(390,right+M):Math.max(390,140+maxRank*PX+180),h:wrapped?Math.max(260,y-BAND_GAP+50):Math.max(260,180+Math.max(0,...rows.values())*PY)};
+  let left=M,right=M+(columns-1)*pitch+W;
+  const extent={w:wrapped?Math.max(390,right+M):Math.max(390,140+maxRank*pitch+180),h:wrapped?Math.max(260,y-BAND_GAP+50):Math.max(260,180+Math.max(0,...rows.values())*PY)};
   const wrapOffsets=new Map(),pairCounts=new Map();
   const pairKey=(a,b)=>JSON.stringify([a,b].sort());
   for(const e of graph.edges){const key=pairKey(e.from,e.to);pairCounts.set(key,(pairCounts.get(key)||0)+1);}
@@ -185,7 +223,7 @@
   const rects=[...geometry.positions].map(([id,p])=>({id,rect:[p.x,p.y,p.x+W,p.y+H]}));
   const paths=graph.edges.map((e,i)=>{
    const r=route(geometry.positions.get(e.from),geometry.positions.get(e.to),i,geometry,wrapped),p=polyline(r.d);
-   const shown=e.label.includes(' — ')?e.label.split(' — ').at(-1):e.label,text=shown.length>15?shown.slice(0,14)+'…':shown;
+   const text=railText(e);
    // Conservative nominal text bounds, independent of installed system font.
    const w=[...text].length*7+4,label=text?[r.labelX-w/2,r.labelY-12,r.labelX+w/2,r.labelY+4]:null;
    const seg=p.slice(1).map((b,j)=>[p[j],b]);
@@ -216,6 +254,7 @@
  // first incoming edge and drawing all longer routes backwards over it.
  function layeredFlow(graph,original){
   if(graph.profile!=='flow'||graph.entry.length!==1||graph.nodes.length>64||graph.edges.length>96||original.declaredRanks.size!==graph.nodes.length)return null;
+  const pitch=columnPitch(graph);
   const rank=new Map(graph.nodes.map(n=>[n.id,0])),incoming=new Map(graph.nodes.map(n=>[n.id,0])),out=new Map(graph.nodes.map(n=>[n.id,[]]));
   for(const [i,e] of graph.edges.entries()){incoming.set(e.to,incoming.get(e.to)+1);out.get(e.from).push({to:e.to,i});}
   const queue=graph.nodes.filter(n=>incoming.get(n.id)===0).map(n=>n.id);
@@ -244,7 +283,7 @@
   for(const [i,col] of best.entries())cols[i].splice(0,cols[i].length,...col);
   for(let pass=0;pass<2;pass++)for(const col of cols)for(let i=0;i+1<col.length;i++){[col[i],col[i+1]]=[col[i+1],col[i]];const current=inversions();if(current<score)score=current;else [col[i],col[i+1]]=[col[i+1],col[i]];}
   const all=new Map(),positions=new Map();
-  for(const [r,col] of cols.entries())for(const [row,key] of col.entries()){const p={x:M+r*PX,y:90+row*PY,rank:r,row,band:0,dir:1};all.set(key,p);if(typeof key!=='symbol')positions.set(key,p);}
+  for(const [r,col] of cols.entries())for(const [row,key] of col.entries()){const p={x:M+r*pitch,y:90+row*PY,rank:r,row,band:0,dir:1};all.set(key,p);if(typeof key!=='symbol')positions.set(key,p);}
   const ports=(side)=>{
    const groups=new Map(),offsets=new Map();
    for(const [i,chain] of chains.entries()){const key=side==='start'?chain[0]:chain.at(-1),near=side==='start'?chain[1]:chain.at(-2);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({i,y:all.get(near).y});}
@@ -258,8 +297,8 @@
    for(let j=1;j<anchors.length;j++){const u=anchors[j-1],v=anchors[j],mid=(u[0]+v[0])/2;d+=u[1]===v[1]?' H'+v[0]:' C'+fmt([mid,u[1]])+' '+fmt([mid,v[1]])+' '+fmt(v);}
    const [u,v]=anchors;return {d,labelX:(u[0]+v[0])/2,labelY:(u[1]+v[1])/2-10};
   });
-  const columns=cols.length,extent={w:Math.max(390,2*M+(columns-1)*PX+W),h:Math.max(260,180+Math.max(...cols.map(c=>c.length))*PY)};
-  return {...original,positions,routes,extent,columns,maxColumns:columns,bands:1,left:M,right:M+(columns-1)*PX+W};
+  const columns=cols.length,extent={w:Math.max(390,2*M+(columns-1)*pitch+W),h:Math.max(260,180+Math.max(...cols.map(c=>c.length))*PY)};
+  return {...original,positions,routes,extent,columns,maxColumns:columns,bands:1,left:M,right:M+(columns-1)*pitch+W};
  }
  // Preserve ranks, bands, direction and every edge. Explore bounded
  // deterministic row orders only; accept strictly fewer geometric crossings
@@ -298,5 +337,5 @@
   }
   return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
  }
- return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,W,H,PX,PY,LANE_GAP};
+ return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,projectActions,railText,W,H,PX,PY,LANE_GAP};
 });
