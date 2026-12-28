@@ -407,6 +407,11 @@ async function run(){
     const legacyDrakonUri=vscode.Uri.file(path.join(work,'legacy.drakon.json'));
     await fs.writeFile(legacyDrakonUri.fsPath,editDrakonSource.replace('Редактируемый ДРАКОН','Старый формат ДРАКОН'));await vscode.commands.executeCommand('vscode.open',legacyDrakonUri);await ui.call('findNative','Старый формат ДРАКОН');
     await ui.call('nativeOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===legacyDrakonUri.toString(),'legacy .drakon.json opens standard JSON editor');assert.equal(vscode.window.activeTextEditor.document.languageId,'json');
+    const labelsFile=path.join(work,'labeled.railway'),labelsSource=await fs.readFile(path.join(ext.extensionPath,'examples/order-labeled.ru.railway'),'utf8');await fs.writeFile(labelsFile,labelsSource);await vscode.commands.executeCommand('vscode.open',vscode.Uri.file(labelsFile));await ui.call('findRailwayProgramming','Обработка заказа');
+    await until(async()=> (await ui.call('rpLabels')).options.some(([id,label])=>id==='reserve'&&label==='Зарезервировать товар [reserve]'),'actual native extension Russian event label with exact ID');
+    assert.match((await ui.call('rpLabels')).signals,/Зарезервировать товар.*Товар зарезервирован/);await ui.call('rpEvent','reserve');assert.equal((await ui.call('rpState')).value.event,'reserve');assert.equal((await ui.call('rpState')).value.station,'reserved');
+    const labels=await ui.call('rpLabels');assert.match(labels.station,/Товар зарезервирован/);assert.match(labels.event,/Зарезервировать товар/);assert.match(labels.trace,/Зарезервировать товар/);assert.equal(await fs.readFile(labelsFile,'utf8'),labelsSource);
+    console.log('DESKTOP OK localized Railway display labels and exact dispatch IDs');
     console.log('DESKTOP OK Railway short/legacy and ordinary JSON association; full PNG, native JSON source, schema diagnostics, undo/save and graph refresh for Railway and DRAKON');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }

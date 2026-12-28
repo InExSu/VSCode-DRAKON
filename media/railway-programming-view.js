@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
  const $=id=>document.getElementById('rp-'+id), api=acquireVsCodeApi(),NS='http://www.w3.org/2000/svg';
- const {parseRailway}=window.RailwayProgramming,{buildGeometry,frameFromTrace,scene,mount}=window.RailwayDiagram;
+ const {parseRailway}=window.RailwayProgramming,{buildGeometry,frameFromTrace,scene,mount,displayEvent,displayStation}=window.RailwayDiagram;
  const MAX_TRACE=512,CHECK_LIMIT=256,MAX_FINDINGS=40;
  let revision=-1,loaded=false,railway=null,trace=[],at=0,witness=null,report=null,geometry=null,exporting=false,pngId=0,svgExporting=false,svgId=0;
  // Same user-facing zoom range, toolbar factor and Ctrl+wheel levels as
@@ -56,19 +56,22 @@
  function renderMap(){geometry=buildGeometry(railway.model);}
  function show(){
   const current=state(),step=at?trace[at-1]:null,signals=railway.signals(current);paint();
+  const eventName=id=>displayEvent(railway.model,id),stationName=id=>displayStation(railway.model,id);
   $('step').textContent=at+' / '+trace.length+' · '+(step?step.status:'initial');
+  $('current-station').textContent='Станция: '+stationName(current.station);
+  $('current-event').textContent='Событие: '+(step?eventName(step.event):'—');
   $('state').textContent=JSON.stringify({station:current.station,data:current.data,event:step?.event??null,track:step?.track??null,tracks:step?.tracks??[],effects:step?.effects??[]},null,2);
-  $('signals').replaceChildren(...signals.map(s=>html('li',(s.green?'🟢 ':s.ambiguous?'🔴 Неоднозначно: ':'🔴 ')+s.event+' → '+s.to+' ['+s.track+']')));
-  $('trace').replaceChildren(...trace.map((s,i)=>{const li=html('li',(i+1)+'. '+s.event+' · '+s.status+' · '+s.from+' → '+s.to+(s.track?' ['+s.track+']':'')+(s.tracks?.length?' ['+s.tracks.join(', ')+']':''));if(i+1===at)li.setAttribute('aria-current','step');return li;}));
+  $('signals').replaceChildren(...signals.map(s=>html('li',(s.green?'🟢 ':s.ambiguous?'🔴 Неоднозначно: ':'🔴 ')+eventName(s.event)+' → '+stationName(s.to)+' ['+s.track+']')));
+  $('trace').replaceChildren(...trace.map((s,i)=>{const li=html('li',(i+1)+'. '+eventName(s.event)+' · '+s.status+' · '+stationName(s.from)+' → '+stationName(s.to)+(s.track?' ['+s.track+']':'')+(s.tracks?.length?' ['+s.tracks.join(', ')+']':''));if(i+1===at)li.setAttribute('aria-current','step');return li;}));
   $('prev').disabled=at===0;$('next').disabled=at===trace.length;
   $('dispatch').disabled=at!==trace.length||trace.length>=MAX_TRACE||!$('event').value||!!witness;
   $('status').textContent=(trace.length>=MAX_TRACE?'Достигнут предел трассы ('+MAX_TRACE+'). ':'')+(witness?'Контрпример: '+witness.type+'; «Сначала» возвращает обычный режим.':'Модель готова. События выполняются только по кнопке.');
  }
  function check(){
   report=railway.check({limit:CHECK_LIMIT});$('analysis').hidden=false;
-  $('report').textContent=report.status+' · '+(report.complete?'Обход завершён':'Неполный обход (лимит '+CHECK_LIMIT+')')+' · '+report.states+' конфигураций · '+report.edges+' разрешённых переходов · '+report.findings.length+' находок'+(report.unreachable===null?'':'; недостижимые станции: '+(report.unreachable.join(', ')||'нет'))+'. Не является доказательством завершения при любом расписании или корректности внешних эффектов.';
+  $('report').textContent=report.status+' · '+(report.complete?'Обход завершён':'Неполный обход (лимит '+CHECK_LIMIT+')')+' · '+report.states+' конфигураций · '+report.edges+' разрешённых переходов · '+report.findings.length+' находок'+(report.unreachable===null?'':'; недостижимые станции: '+(report.unreachable.map(id=>displayStation(railway.model,id)).join(', ')||'нет'))+'. Не является доказательством завершения при любом расписании или корректности внешних эффектов.';
   $('findings').replaceChildren(...report.findings.slice(0,MAX_FINDINGS).map(f=>{
-   const li=html('li',f.type+(f.name?' · '+f.name:'')+(f.state?' · '+f.state.station:''));
+   const li=html('li',f.type+(f.name?' · '+f.name:'')+(f.state?' · '+displayStation(railway.model,f.state.station):''));
    if(Array.isArray(f.path)){
     const button=html('button','Показать контрпример');button.addEventListener('click',()=>{
      const events=f.path.map(s=>s.event),replayed=railway.replay(events);
@@ -114,7 +117,7 @@
   try{
    if(m.error)throw Error(m.error);railway=parseRailway(m.source);$('title').textContent=railway.model.name;
    const events=[...new Set(railway.model.tracks.map(t=>t.on))].sort();
-   $('event').replaceChildren(...events.map(e=>{const option=html('option',e);option.value=e;return option;}));
+   $('event').replaceChildren(...events.map(e=>{const option=html('option',displayEvent(railway.model,e));option.value=e;return option;}));
    renderMap();$('main').hidden=false;resizeSheet();updateControls();show();if(autoFit)fit();else{viewport.scrollLeft=savedScroll.x;viewport.scrollTop=savedScroll.y;}
   }catch(e){clear();$('error').hidden=false;$('error').textContent=String(e.message).slice(0,300);$('status').textContent='Модель не поддерживается';}
  });

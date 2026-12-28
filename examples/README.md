@@ -19,3 +19,5 @@ Download this directory, then open a file in VS Code via **Reopen Editor With…
 Параллельная конвертация и вывод ресурсов из произвольных схем не поддерживаются. / Automatic conversion of concurrent models and inferred resources is not supported.
 
 Используйте **Код исходный** для реального JSON редактора VS Code и кнопку **Схема ЖД** (или **ДРАКОН** для .drakon) в его заголовке; **PNG** и **SVG** сохраняют полный исполняемый холст независимо от масштаба. / Use Source code for native JSON editing, the Railway/DRAKON title command to return, and PNG/SVG to save the entire executable map independent of zoom.
+
+[order-labeled.ru.railway](order-labeled.ru.railway) и [order-labeled.en.railway](order-labeled.en.railway) демонстрируют явные подписи событий в диспетчерской, с неизменными ID. / These examples demonstrate authored Russian and English event labels with identical execution IDs.
