@@ -1,13 +1,12 @@
 'use strict';
 (()=>{
  const $=id=>document.getElementById('rp-'+id), api=acquireVsCodeApi(),NS='http://www.w3.org/2000/svg';
- const {parseRailway}=window.RailwayProgramming,{layout,route,polyline,needsArrow,arrowPath,W,H}=window.RailwayLayout;
+ const {parseRailway}=window.RailwayProgramming,{buildGeometry,frameFromTrace,scene,mount}=window.RailwayDiagram;
  const MAX_TRACE=512,CHECK_LIMIT=256,MAX_FINDINGS=40;
- let revision=-1,loaded=false,railway=null,trace=[],at=0,witness=null,report=null,graph=null,geometry=null,exporting=false,pngId=0;
- const svg=(tag,attrs={},label)=>{const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;};
+ let revision=-1,loaded=false,railway=null,trace=[],at=0,witness=null,report=null,geometry=null,exporting=false,pngId=0,svgExporting=false,svgId=0;
  const html=(tag,label)=>{const e=document.createElement(tag);e.textContent=label;return e;};
  const state=()=>at?trace[at-1].next:railway.initial();
- function updateControls(){$('png').disabled=exporting||!railway;$('open-source').disabled=!loaded;}
+ function updateControls(){$('png').disabled=exporting||svgExporting||!railway;$('svg').disabled=exporting||svgExporting||!railway;$('open-source').disabled=!loaded;}
  function finishPng(id,status,text){
   if(!exporting||id!==pngId)return;
   exporting=false;$('png').dataset.exportState=status;updateControls();$('status').textContent=text;
@@ -17,65 +16,13 @@
   if(clearReport){report=null;$('analysis').hidden=true;$('findings').replaceChildren();}
  }
  function clear(){
-  railway=null;graph=null;geometry=null;reset();$('main').hidden=true;$('map').replaceChildren();updateControls();$('title').textContent='Railway Programming';$('error').hidden=true;
+  railway=null;geometry=null;reset();$('main').hidden=true;$('map').replaceChildren();updateControls();$('title').textContent='Railway Programming';$('error').hidden=true;
  }
- function renderMap(){
-  const m=railway.model;
-  graph={nodes:m.stations.map(s=>({id:s.id,label:s.label,kind:s.terminal?'terminal':'station'})),entry:[m.initial],edges:m.tracks.map(t=>({from:t.from,to:t.to,label:t.on}))};
-  geometry=layout(graph,1100,false);const map=$('map');map.replaceChildren();
-  const allPoints=[],pairs=new Map();
-  for(const [i,t] of m.tracks.entries()){const key=JSON.stringify([t.from,t.to].sort());if(!pairs.has(key))pairs.set(key,[]);pairs.get(key).push(i);}
-  // Separate parallel/antiparallel transitions by explicit track index.
-  // Only the drawing changes; a signal's ID and replay remain exact.
-  function trackRoute(t,i){
-   const a=geometry.positions.get(t.from),b=geometry.positions.get(t.to),ids=pairs.get(JSON.stringify([t.from,t.to].sort()));
-   if(ids.length===1)return route(a,b,i,geometry,false);
-   const lane=ids.indexOf(i),off=22+lane*22,ax=a.x+W/2,bx=b.x+W/2,ay=a.y+H,by=b.y+H;
-   if(t.from===t.to){const sx=a.x+W,sy=a.y+H/2,gx=sx+off,gy=ay+off;
-    return {d:'M'+sx+' '+sy+' H'+gx+' V'+gy+' H'+ax+' V'+ay,labelX:gx,labelY:gy-8};}
-   if(a.rank===b.rank){
-    const sx=a.x+W,ex=b.x+W,sy=a.y+H/2,ty=b.y+H/2,gx=Math.max(sx,ex)+off;
-    return {d:'M'+sx+' '+sy+' H'+gx+' V'+ty+' H'+ex,labelX:gx+8,labelY:(sy+ty)/2-8};
-   }
-   const channel=Math.max(ay,by)+off;
-   // All labels and vertical lanes are distinct, preserving both directed
-   // tracks even when they share stations (very dense layouts can overlap).
-   const sx=ax+Math.min(65,lane*5),ex=bx-Math.min(65,lane*5);
-   return {d:'M'+sx+' '+ay+' V'+channel+' H'+ex+' V'+by,labelX:(sx+ex)/2,labelY:channel-8};
-  }
-  for(const [i,t] of m.tracks.entries()){
-   const r=trackRoute(t,i);
-   allPoints.push(...polyline(r.d));const g=svg('g',{class:'rp-track','data-track':t.id});
-   g.append(svg('title',{},t.id+' · '+t.from+' → '+t.to+' · '+t.on+' · '+JSON.stringify(t.when??{})));
-   g.append(svg('path',{class:'rp-rail',d:r.d}));
-   if(needsArrow(graph.edges[i],geometry)){const d=arrowPath(r.d);if(d)g.append(svg('path',{class:'rp-arrow',d}));}
-   // Signal is separate from the track and labelled with event, so it
-   // cannot hide direction or conflate blocked and non-local paths.
-   g.append(svg('circle',{class:'rp-signal',cx:r.labelX,cy:r.labelY-5,r:5}),svg('text',{class:'rp-label',x:r.labelX+9,y:r.labelY-1},t.on.length>24?t.on.slice(0,23)+'…':t.on));
-   allPoints.push([r.labelX-8,r.labelY-16],[r.labelX+180,r.labelY+10]);map.append(g);
-  }
-  for(const s of m.stations){
-   const p=geometry.positions.get(s.id),g=svg('g',{class:'rp-station','data-station':s.id,transform:'translate('+p.x+' '+p.y+')'});
-   g.append(svg('title',{},s.label+' ['+s.id+']'),svg('rect',{width:W,height:H,rx:8}),svg('text',{x:12,y:22},s.label.length>24?s.label.slice(0,23)+'…':s.label),svg('text',{x:12,y:40,class:'rp-kind'},(s.id.length>16?s.id.slice(0,15)+'…':s.id)+(s.terminal?' · КОНЕЧНАЯ':s.id===m.initial?' · НАЧАЛО':'')));
-   const train=svg('g',{class:'rp-train','aria-hidden':'true',transform:'translate('+ (W-24)+' 5)'});
-   train.append(svg('path',{d:'M0 10 V4 H5 V0 H11 V4 H17 V10 Z'}),svg('circle',{cx:4,cy:12,r:2}),svg('circle',{cx:13,cy:12,r:2}));g.append(train);
-   allPoints.push([p.x,p.y],[p.x+W,p.y+H]);map.append(g);
-  }
-  let left=0,top=0,right=geometry.extent.w,bottom=geometry.extent.h;
-  for(const [x,y] of allPoints){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
-  left-=20;top-=20;right+=20;bottom+=20;
-  map.setAttribute('viewBox',[left,top,right-left,bottom-top].join(' '));map.setAttribute('width',right-left);map.setAttribute('height',bottom-top);
- }
+ function effectiveTheme(){const value=$('theme').value;return value==='auto'?(document.body.classList.contains('vscode-light')||document.body.classList.contains('vscode-high-contrast-light')?'light':document.body.classList.contains('vscode-dark')||document.body.classList.contains('vscode-high-contrast')?'dark':matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):value;}
+ function paint(){document.body.dataset.theme=effectiveTheme();if(railway&&geometry){const current=state();mount($('map'),scene(geometry,frameFromTrace(railway.initial(),trace,at,railway.signals(current),witness),effectiveTheme()));}}
+ function renderMap(){geometry=buildGeometry(railway.model);}
  function show(){
-  const current=state(),step=at?trace[at-1]:null,signals=railway.signals(current),byTrack=new Map(signals.map(s=>[s.track,s])),visited=new Set(trace.slice(0,at).filter(s=>s.status==='moved').map(s=>s.track));
-  const witnessTracks=new Set((witness?.path||[]).filter(s=>s.status==='moved').map(s=>s.track)),attempts=new Set((witness?.path||[]).flatMap(s=>s.status==='ambiguous'?s.tracks:[]));
-  for(const g of $('map').querySelectorAll('[data-track]')){
-   const id=g.dataset.track,s=byTrack.get(id);g.classList.toggle('visited',visited.has(id));g.classList.toggle('witness',witnessTracks.has(id));g.classList.toggle('attempt',attempts.has(id));
-   g.dataset.signal=s?(s.green?'green':s.ambiguous?'ambiguous':'red'):'inactive';
-  }
-  for(const g of $('map').querySelectorAll('[data-station]')){
-   g.classList.toggle('current',g.dataset.station===current.station);g.classList.toggle('failure',g.dataset.station===witness?.state?.station);
-  }
+  const current=state(),step=at?trace[at-1]:null,signals=railway.signals(current);paint();
   $('step').textContent=at+' / '+trace.length+' · '+(step?step.status:'initial');
   $('state').textContent=JSON.stringify({station:current.station,data:current.data,event:step?.event??null,track:step?.track??null,tracks:step?.tracks??[],effects:step?.effects??[]},null,2);
   $('signals').replaceChildren(...signals.map(s=>html('li',(s.green?'🟢 ':s.ambiguous?'🔴 Неоднозначно: ':'🔴 ')+s.event+' → '+s.to+' ['+s.track+']')));
@@ -106,7 +53,7 @@
  $('next').onclick=()=>{if(railway&&at<trace.length){at++;show();}};
  $('reset').onclick=()=>{if(railway){reset(false);show();}};
  $('check').onclick=()=>{if(railway)check();};$('clear').onclick=()=>{if(railway){if(witness)reset();else{report=null;$('analysis').hidden=true;$('findings').replaceChildren();}show();}};
- $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;};
+ $('theme').onchange=paint;new MutationObserver(paint).observe(document.body,{attributes:true,attributeFilter:['class']});matchMedia('(prefers-color-scheme: light)').addEventListener('change',paint);
  $('open-source').onclick=()=>{if(!$('open-source').disabled)api.postMessage({type:'openSource',revision});};
  $('png').onclick=()=>{
   if($('png').disabled)return;
@@ -117,7 +64,15 @@
    api.postMessage({type:'savePng',requestId,revision,view:'railway-programming',data});
   }catch(e){finishPng(requestId,'error','PNG: '+e.message);}
  };
+ $('svg').onclick=()=>{
+  if($('svg').disabled)return;
+  const witnessIndex=witness?report?.findings.findIndex(f=>JSON.stringify(f)===JSON.stringify(witness)):-1;
+  if(witness&&!(witnessIndex>=0)){$('status').textContent='Сначала повторно выберите контрпример.';return;}
+  const requestId=++svgId;svgExporting=true;$('svg').dataset.exportId=String(requestId);$('svg').dataset.exportState='saving';updateControls();$('status').textContent='Сохранение SVG…';
+  api.postMessage({type:'saveSvg',requestId,revision,events:trace.map(s=>s.event),at,witnessIndex:witness?witnessIndex:null,theme:effectiveTheme()});
+ };
  window.addEventListener('message',({data:m})=>{
+  if(m?.type==='svgSaved'){if(svgExporting&&m.requestId===svgId){svgExporting=false;$('svg').dataset.exportState=m.ok?'saved':m.cancelled?'cancelled':'error';updateControls();$('status').textContent=m.ok?'SVG сохранён':m.cancelled?'Сохранение отменено':'SVG: '+(m.error||'Ошибка сохранения');}return;}
   if(m?.type==='pngSaved'){finishPng(m.requestId,m.ok?'saved':m.cancelled?'cancelled':'error',m.ok?'PNG сохранён':m.cancelled?'Сохранение отменено':'PNG: '+(m.error||'Ошибка сохранения'));return;}
   if(!m||!Number.isSafeInteger(m.revision)||m.revision<revision)return;
   if(m.type==='rp-loading'&&m.revision>revision){revision=m.revision;loaded=false;clear();$('status').textContent='Обновление…';return;}

@@ -230,3 +230,19 @@ test('native DRAKON source command opens the root JSON and rejects stale/unknown
  const command=h.commands.get('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram');await command(uri('/x/model.dsl'));assert.equal(h.openSourceCalls.length,1);await command(h.file);assert.equal(h.openSourceCalls.at(-1)[2],'inexsu.drakonRailwayPetriModelChecker.nativePreview');await command(uri('/x/file.drakon.json'));assert.equal(h.openSourceCalls.at(-1)[2],'inexsu.drakonRailwayPetriModelChecker.nativePreview');
  h.events.dispose.fire();const d=harness('dsl');d.buffer('# Test\n  Action');d.events.message.fire({type:'ready'});await sleep(150);d.events.message.fire({type:'openSource',revision:d.messages.at(-1).revision,machine:null});await sleep(20);assert.equal(d.openSourceCalls.length,0);d.events.dispose.fire();
 });
+
+test('Railway SVG bridge reconstructs exact model frame and rejects forged revision, path, witness and arbitrary SVG',async()=>{
+ const {buildSvgFrame}=require('../src/railway-programming-preview'),h=harness('railway'),source=fs.readFileSync(path.join(__dirname,'../examples/order.railway'),'utf8');
+ h.buffer(source);h.events.message.fire({type:'ready'});await sleep(150);const revision=h.messages.at(-1).revision;
+ const request={type:'saveSvg',revision,events:['reserve','paid','finish'],at:2,witnessIndex:null,theme:'dark'};
+ const exact=buildSvgFrame(source,request).toString();assert.match(exact,/<svg xmlns=/);assert.match(exact,/data-symbol="guard"/);assert.match(exact,/rp-station station current" data-station="paid"/);assert.ok(!exact.includes('<script'));
+ const malicious=JSON.parse(source);malicious.stations[0].label='<script>alert(1)</script>';assert.ok(buildSvgFrame(JSON.stringify(malicious),request).toString().includes('&lt;script'));
+ const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'rp-svg-'));
+ try{
+  const file=path.join(temp,'map.svg'),send=async(requestId,extra={})=>{h.events.message.fire({...request,requestId,...extra});await sleep(70);return h.messages.at(-1);};
+  for(const [id,extra] of [[1,{path:'/forged'}],[2,{revision:revision-1}],[3,{witnessIndex:0}],[4,{svg:'<svg/>'}],[5,{at:5}]])assert.equal((await send(id,extra)).ok,false);
+  assert.equal(h.dialogCalls,0);assert.equal((await send(6)).cancelled,true);assert.equal(fs.readdirSync(temp).length,0);
+  h.choosePng({scheme:'file',fsPath:file});assert.equal((await send(7)).ok,true);assert.equal(fs.readFileSync(file,'utf8'),exact);
+  fs.writeFileSync(file,'existing');assert.equal((await send(8)).cancelled,true);assert.equal(fs.readFileSync(file,'utf8'),'existing');h.chooseWarning('Заменить');assert.equal((await send(9)).ok,true);assert.equal(fs.readFileSync(file,'utf8'),exact);
+ }finally{fs.rmSync(temp,{recursive:true,force:true});h.events.dispose.fire();}
+});

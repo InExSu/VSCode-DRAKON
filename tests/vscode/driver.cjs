@@ -109,12 +109,13 @@ async function execute(op,value){
     case 'railZoom':return {label:await frame.locator('#reset').textContent(),transform:await frame.locator('#railway-world').getAttribute('transform')};
     case 'fit':await frame.locator('#fit-view').click();return true;
     case 'zoomPlus':await frame.locator('#plus').click();return true;
+    case 'rpSaveSvg':
     case 'rpSavePng':
     case 'savePng':{
-      const save=frame.locator(op==='rpSavePng'?'#rp-png':'#save-png'),before=Number(await save.getAttribute('data-export-id'));
+      const save=frame.locator(op==='rpSaveSvg'?'#rp-svg':op==='rpSavePng'?'#rp-png':'#save-png'),before=Number(await save.getAttribute('data-export-id'));
       await save.click();
       const requestId=Number(await save.getAttribute('data-export-id'));
-      if(requestId!==before+1||await save.getAttribute('data-export-state')!=='saving')throw Error('No new PNG export request');
+      if(requestId!==before+1||await save.getAttribute('data-export-state')!=='saving')throw Error('No new image export request');
       const input=page.locator('.quick-input-widget input:visible').first();
       await input.waitFor({state:'visible',timeout:15000});
       if(value===null)await input.press('Escape');
@@ -127,6 +128,7 @@ async function execute(op,value){
     case 'witness':return frame.locator('#railway-svg').evaluate(s=>({start:s.querySelector('.witness-start')?.dataset.id??null,end:s.querySelector('.witness-end')?.dataset.id??null,edges:[...s.querySelectorAll('.witness-track')].map(e=>[e.dataset.from,e.dataset.to,e.dataset.sourceKey]),hidden:document.querySelector('#railway-witness').hidden}));
     case 'logicClose':await frame.locator('#logic-close').click();return true;
     case 'logicReport':return frame.locator('#logic-panel').evaluate(el=>({hidden:el.hidden,state:el.dataset.state,title:el.querySelector('#logic-title').textContent,summary:el.querySelector('#logic-summary').textContent,codes:[...el.querySelectorAll('[data-code]')].map(n=>n.dataset.code),text:el.querySelector('#logic-findings').textContent}));
+    case 'rpSvgStatus':return frame.locator('#rp-svg').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#rp-status').textContent}));
     case 'rpPngStatus':return frame.locator('#rp-png').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#rp-status').textContent}));
     case 'pngStatus':return frame.locator('#save-png').evaluate(el=>({requestId:Number(el.dataset.exportId),state:el.dataset.exportState,footer:document.querySelector('#status').textContent}));
     case 'railBands':return Number(await frame.locator('#railway-svg').getAttribute('data-bands'));

@@ -328,6 +328,10 @@ async function run(){
     const rpPng=path.join(work,'executable-railway.png'),cancelRp=await ui.call('rpSavePng',null);
     await waitPng(cancelRp,'cancelled','Railway Programming PNG cancel','rpPngStatus');
     const rpPngRequest=await ui.call('rpSavePng',rpPng);await waitPng(rpPngRequest,'saved','Railway Programming full PNG saved','rpPngStatus');await assertPng(rpPng);
+    const rpSvg=path.join(work,'executable-railway.svg'),cancelSvg=await ui.call('rpSaveSvg',null);
+    await waitPng(cancelSvg,'cancelled','Railway SVG cancel','rpSvgStatus');
+    const svgRequest=await ui.call('rpSaveSvg',rpSvg);await waitPng(svgRequest,'saved','Railway full SVG saved','rpSvgStatus');
+    const exportedSvg=await fs.readFile(rpSvg,'utf8');assert.match(exportedSvg,/<svg xmlns=/);assert.match(exportedSvg,/data-symbol="guard"/);assert.match(exportedSvg,/rp-station station current" data-station="paid"/);assert.ok(!exportedSvg.includes('<script'));
     assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
     // Real native text editor, not webview simulation; return without edits
     // must retain the existing trace in its original editor group.

@@ -25,16 +25,17 @@ function decodePng(data){
 // Only the file selected in VS Code's Save dialog is passed here.
 // A sibling temp file + rename never follows a final-component symlink
 // or truncates a linked .drakon file. Failure leaves the destination intact.
-async function savePngFile(filename,bytes,{replace=true}={}){
-  if(typeof filename!=='string'||!path.isAbsolute(filename)||!(/\.png$/i.test(filename)))throw Error('Выберите файл с расширением .png');
-  const temp=await fs.mkdtemp(path.join(path.dirname(filename),'.drakon-png-'));
+async function saveImageFile(filename,bytes,extension,{replace=true}={}){
+  if(!['png','svg'].includes(extension)||typeof filename!=='string'||!path.isAbsolute(filename)||path.extname(filename).toLowerCase()!=='.'+extension)throw Error('Выберите файл с расширением .'+extension);
+  const temp=await fs.mkdtemp(path.join(path.dirname(filename),'.drakon-image-'));
   try{
-    const staged=path.join(temp,'image.png');
+    const staged=path.join(temp,'image.'+extension);
     await fs.writeFile(staged,bytes,{flag:'wx'});
     if(replace)await fs.rename(staged,filename);
     else await fs.link(staged,filename); // atomic no-clobber on same filesystem
   }finally{await fs.rm(temp,{recursive:true,force:true});}
 }
+const savePngFile=(filename,bytes,options)=>saveImageFile(filename,bytes,'png',options);
 // Shared host bridge. The receiver accepts image data and a whitelisted
 // view only; the destination always comes from the user's Save dialog.
 function createPngSaver({vscode,document,webview,views,suffix,isReady,isDisposed,extraKeys=[],accept=()=>true,confirmOverwrite=false}){
@@ -69,4 +70,4 @@ function createPngSaver({vscode,document,webview,views,suffix,isReady,isDisposed
     finally{saving=false;if(!isDisposed())void Promise.resolve(webview.postMessage(result)).catch(()=>{});}
   };
 }
-module.exports={decodePng,savePngFile,createPngSaver};
+module.exports={decodePng,savePngFile,saveImageFile,createPngSaver};
