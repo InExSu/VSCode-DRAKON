@@ -1,0 +1,149 @@
+{
+  "type": "drakon",
+  "name": "Neutral convergence",
+  "items": {
+    "1": {
+      "type": "end"
+    },
+    "2": {
+      "type": "header",
+      "content": "Neutral convergence"
+    },
+    "3": {
+      "type": "branch",
+      "branchId": 0,
+      "content": "Phase 1",
+      "one": "13"
+    },
+    "4": {
+      "type": "branch",
+      "branchId": 1,
+      "content": "Phase 2",
+      "one": "15"
+    },
+    "5": {
+      "type": "branch",
+      "branchId": 2,
+      "content": "Phase 3",
+      "one": "17"
+    },
+    "6": {
+      "type": "branch",
+      "branchId": 3,
+      "content": "Phase 4",
+      "one": "19"
+    },
+    "7": {
+      "type": "branch",
+      "branchId": 4,
+      "content": "Phase 5",
+      "one": "21"
+    },
+    "8": {
+      "type": "branch",
+      "branchId": 5,
+      "content": "Phase 6",
+      "one": "23"
+    },
+    "9": {
+      "type": "branch",
+      "branchId": 6,
+      "content": "Accepted",
+      "one": "24"
+    },
+    "10": {
+      "type": "branch",
+      "branchId": 7,
+      "content": "Declined",
+      "one": "25"
+    },
+    "11": {
+      "type": "branch",
+      "branchId": 8,
+      "content": "Finish",
+      "one": "1"
+    },
+    "12": {
+      "type": "question",
+      "content": "Condition 1?",
+      "flag1": 1,
+      "one": "4",
+      "two": "10"
+    },
+    "13": {
+      "type": "action",
+      "content": "Operation 1",
+      "one": "12"
+    },
+    "14": {
+      "type": "question",
+      "content": "Condition 2?",
+      "flag1": 1,
+      "one": "5",
+      "two": "10"
+    },
+    "15": {
+      "type": "action",
+      "content": "Operation 2",
+      "one": "14"
+    },
+    "16": {
+      "type": "question",
+      "content": "Condition 3?",
+      "flag1": 1,
+      "one": "9",
+      "two": "6"
+    },
+    "17": {
+      "type": "action",
+      "content": "Operation 3",
+      "one": "16"
+    },
+    "18": {
+      "type": "question",
+      "content": "Condition 4?",
+      "flag1": 1,
+      "one": "7",
+      "two": "10"
+    },
+    "19": {
+      "type": "action",
+      "content": "Operation 4",
+      "one": "18"
+    },
+    "20": {
+      "type": "question",
+      "content": "Condition 5?",
+      "flag1": 1,
+      "one": "9",
+      "two": "8"
+    },
+    "21": {
+      "type": "action",
+      "content": "Operation 5",
+      "one": "20"
+    },
+    "22": {
+      "type": "question",
+      "content": "Condition 6?",
+      "flag1": 1,
+      "one": "10",
+      "two": "10"
+    },
+    "23": {
+      "type": "action",
+      "content": "Operation 6",
+      "one": "22"
+    },
+    "24": {
+      "type": "action",
+      "content": "Record accepted",
+      "one": "11"
+    },
+    "25": {
+      "type": "action",
+      "content": "Record declined",
+      "one": "11"
+    }
+  }
+}

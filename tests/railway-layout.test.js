@@ -157,3 +157,24 @@ test('complete forward route, even on reversed rows, needs no chevrons',()=>{
  assert.ok([...l.positions.values()].some(p=>p.dir===-1));
  assert.ok(g.edges.every(e=>!needsArrow(e,l)));
 });
+
+test('straight converging DAG reserves separate virtual lanes without modifying its states or transitions',()=>{
+ const {optimize,measure,polyline}=require('../media/railway-layout');
+ const g=parse(fs.readFileSync(path.join(__dirname,'fixtures','converging-flow.drakon'),'utf8'),'.drakon'),source=JSON.stringify(g);
+ const base=layout(g,1300,false),r=optimize(g,1300,false);
+ assert.equal(r.reason,'improved');assert.equal(r.before.crossings,40);assert.equal(r.after.crossings,0);
+ assert.equal(r.after.overlap,0);assert.equal(r.after.stations,0);assert.ok(r.after.labels<=r.before.labels&&r.after.length<r.before.length);
+ assert.deepEqual(r.after,measure(g,r.geometry,false));assert.deepEqual(optimize(g,1300,false),r);
+ assert.deepEqual(r.geometry.declaredRanks,base.declaredRanks,'direction remains based on original declared ranks');
+ assert.equal(r.geometry.positions.size,g.nodes.length);assert.equal(r.geometry.routes.length,g.edges.length);
+ const parallel=g.edges.map((e,i)=>[e,i]).filter(([e])=>e.from==='22'&&e.to==='10');assert.equal(parallel.length,2);
+ assert.notEqual(r.geometry.routes[parallel[0][1]].d,r.geometry.routes[parallel[1][1]].d);
+ for(const [i,e] of g.edges.entries()){
+  const a=r.geometry.positions.get(e.from),b=r.geometry.positions.get(e.to),points=polyline(route(a,b,i,r.geometry,false).d);
+  assert.ok(b.rank>a.rank);
+  assert.equal(points[0][0],a.x+W);assert.equal(points.at(-1)[0],b.x);
+  assert.ok(points[0][1]>a.y&&points[0][1]<a.y+H&&points.at(-1)[1]>b.y&&points.at(-1)[1]<b.y+H);
+ }
+ assert.equal(JSON.stringify(g),source);assert.deepEqual(layout(g,1300,false),base);
+ const wrap=optimize(g,970,true,3);assert.equal(wrap.geometry.columns,3);assert.equal(wrap.geometry.routes,undefined);
+});

@@ -856,6 +856,24 @@ async function run(){
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),neutral);
     checked('Manual Snake 2→3→4, reversible fit width, resize, optimize, full PNG, straight/restore, Auto and exact original source');
 
+    const converging=fixture('converging-flow'),cg=parseRailway(converging,'.drakon');
+    await send({type:'document',revision:++rev,diagram:parseDiagram(converging),sourceText:converging,graph:cg});
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#title').textContent==='Neutral convergence');
+    if(await page.locator('#railway-wrap').textContent()==='Выпрямить')await page.locator('#railway-wrap').click();
+    if(await page.locator('#railway-optimize').textContent()==='Исходный вид')await page.locator('#railway-optimize').click();
+    const beforeConverging=await routes(),basePng=await exportPng('railway');
+    await page.locator('#railway-optimize').click();assert.match(await page.locator('#railway-summary').textContent(),/40 → 0/);
+    const afterConverging=await routes();assert.deepEqual(afterConverging.map(e=>e.slice(0,3)),beforeConverging.map(e=>e.slice(0,3)));assert.notDeepEqual(afterConverging,beforeConverging);
+    const parallelIds=cg.edges.map((e,i)=>[e,i]).filter(([e])=>e.from==='22'&&e.to==='10').map(([,i])=>i);
+    const paths=await page.locator('#railway-world .edge').evaluateAll(es=>es.map(e=>e.querySelector('.track').getAttribute('d')));
+    assert.notEqual(paths[parallelIds[0]],paths[parallelIds[1]]);
+    const optimizedLight=await exportPng('railway');assert.notDeepEqual(optimizedLight.bytes,basePng.bytes);
+    await page.locator('#theme').selectOption('dark');const optimizedDark=await exportPng('railway');assert.deepEqual(optimizedDark.info.background,[14,26,33,255]);assert.notDeepEqual(optimizedDark.bytes,optimizedLight.bytes);
+    await page.locator('#theme').selectOption('light');await page.locator('#railway-optimize').click();assert.deepEqual(await routes(),beforeConverging);
+    assert.ok((await exportPng('railway')).bytes.equals(basePng.bytes));
+    await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),converging);
+    checked('Straight converging native flow 40→0 crossings, distinct parallel tracks, both themes and complete PNG, exact original view and source');
     // Finite state checking runs in the host; exercise the actual rendered
     // report and source-keyed counterexample mapping, not text matching.
     const modelSource=fs.readFileSync(path.join(__dirname,'fixtures/finite-order.dsl'),'utf8');
