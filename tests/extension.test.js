@@ -235,7 +235,7 @@ test('Railway SVG bridge reconstructs exact model frame and rejects forged revis
  const {buildSvgFrame}=require('../src/railway-programming-preview'),h=harness('railway'),source=fs.readFileSync(path.join(__dirname,'../examples/order.railway'),'utf8');
  h.buffer(source);h.events.message.fire({type:'ready'});await sleep(150);const revision=h.messages.at(-1).revision;
  const request={type:'saveSvg',revision,events:['reserve','paid','finish'],at:2,witnessIndex:null,theme:'dark'};
- const exact=buildSvgFrame(source,request).toString();assert.match(exact,/<svg xmlns=/);assert.match(exact,/data-symbol="guard"/);assert.match(exact,/rp-station station current" data-station="paid"/);assert.ok(!exact.includes('<script'));
+ const exact=buildSvgFrame(source,request).toString();assert.match(exact,/<svg xmlns=/);assert.match(exact,/data-guarded="true"/);assert.match(exact,/rp-station station current" data-station="paid"/);assert.ok(!exact.includes('<script'));
  const malicious=JSON.parse(source);malicious.stations[0].label='<script>alert(1)</script>';assert.ok(buildSvgFrame(JSON.stringify(malicious),request).toString().includes('&lt;script'));
  const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'rp-svg-'));
  try{

@@ -24,13 +24,7 @@ function symbol(parent,kind){
  // station/event/junction, or a locomotive on it for a function/action.
  // Original node.kind and all semantic IDs remain untouched.
  const role=kind==='step'||kind==='call'?'function':'station';
- const add=d=>group.append(element('path',{d,class:'compact-glyph glyph-outline','data-symbol':role,'aria-hidden':'true'}));
- if(role==='station'){
-  add('M'+(x-16)+' '+y+' V'+(y-13)+' H'+(x-20)+' L'+x+' '+(y-26)+' L'+(x+20)+' '+(y-13)+' H'+(x+16)+' V'+y+' Z M'+(x-4)+' '+y+' V'+(y-9)+' H'+(x+4)+' V'+y);
- }else{
-  add('M'+(x-18)+' '+(y-7)+' V'+(y-18)+' H'+(x-7)+' V'+(y-14)+' H'+(x+5)+' V'+(y-21)+' H'+(x+11)+' V'+(y-14)+' H'+(x+15)+' L'+(x+19)+' '+(y-7)+' Z M'+(x-15)+' '+(y-11)+' V'+(y-16)+' H'+(x-10)+' V'+(y-11)+' Z');
-  for(const offset of [-10,10])group.append(element('circle',{cx:x+offset,cy:y-3.6,r:3.6,class:'compact-glyph glyph-outline','data-symbol':role,'aria-hidden':'true'}));
- }
+ for(const {tag,attrs} of window.RailwayLayout.compactGlyphParts(role,x,y))group.append(element(tag,{...attrs,class:'compact-glyph glyph-outline','data-symbol':role,'aria-hidden':'true'}));
  }
  function legend(compact){
   const el=by('legend');el.replaceChildren();

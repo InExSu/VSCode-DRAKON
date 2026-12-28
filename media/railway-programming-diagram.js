@@ -2,8 +2,8 @@
 // MIT, Copyright (c) 2026 InExSu. Portable presentation only.
 // One scene representation for CLI SVG/HTML and the VS Code webview.
 // No executor, I/O, user code, DOM or theme-dependent geometry is inferred.
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RailwayDiagram=api;})(typeof window!=='undefined'?window:globalThis,()=>{
- const W=190,H=56,PX=280,PY=140,M=70;
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./railway-layout'):root.RailwayLayout);if(typeof module==='object'&&module.exports)module.exports=api;else root.RailwayDiagram=api;})(typeof window!=='undefined'?window:globalThis,layoutApi=>{
+ const W=104,H=layoutApi.H,PX=175,PY=104,M=70;
  const themes={
   dark:{bg:'#0e1a21',panel:'#172c36',ink:'#edf4f5',muted:'#b2c7ca',rail:'#84a7aa',green:'#4ade80',red:'#ff7d8d',current:'#ffdc6c',visited:'#72bcff',witness:'#efa5ff',guard:'#eac37b',action:'#75d8c5'},
   light:{bg:'#eaf1ef',panel:'#f8fcfa',ink:'#183c3d',muted:'#465e62',rail:'#49717a',green:'#087a3a',red:'#bc1531',current:'#a15800',visited:'#165cb1',witness:'#841caf',guard:'#8b5511',action:'#167f77'}
@@ -65,7 +65,7 @@
   const dummies=chains.map(chain=>chain.slice(1,-1).map(key=>virtualPositions.get(key)));
   return {ranks:semanticRanks,positions,dummies};
  }
- function geometryFromPlacement(model,{ranks,positions,dummies}){
+ function geometryFromPlacement(model,{ranks,positions,dummies,sharedRoutes}){
   const groups=new Map();for(const [i,t] of model.tracks.entries()){const k=pair(t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
   let left=0,top=0,right=390,bottom=260;
   function include(x,y){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
@@ -93,6 +93,10 @@
     d=dummies&&!parallel&&sy===ey?`M${sx} ${sy} H${ex}`:`M${sx} ${sy} C${c1.join(' ')} ${c2.join(' ')} ${ex} ${ey}`;
     x=mid;y=(sy+ey)/2+.75*offset-10;end=[ex,ey];prev=c2;points=[[sx,sy],c1,c2,end];
    }
+   // Route against the real glyph rather than the virtual allocation.
+   if(sharedRoutes){const r=sharedRoutes[i];d=r.d;x=r.labelX;y=r.labelY;}
+   else d=layoutApi.directCompactRoute({d},a,b,{nodeWidth:W,functions:new Set()}).d;
+   points=layoutApi.polyline(d);end=points.at(-1);prev=points.slice(0,-1).reverse().find(p=>Math.hypot(end[0]-p[0],end[1]-p[1])>=14)??points.at(-2);
    for(const [px,py] of points)include(px,py);
    const localized=eventLabel(model,t.on),label=parallel?(localized===t.on?t.id:t.id+' · '+localized):localized,short=label.length>24?label.slice(0,23)+'…':label;
    const fromRank=ranks.get(t.from),toRank=ranks.get(t.to);let arrow;
@@ -102,21 +106,34 @@
    }
    return {...t,d,arrow,x,y,label:short,parallel,eventDisplay:displayEvent(model,t.on),fromDisplay:displayStation(model,t.from),toDisplay:displayStation(model,t.to)};
   });
+  // Decorate only real declared effects or assignments, not every event.
+  // The shared placement searches actual rail segments and rejects
+  // collisions. A caption remains when there is no safe locomotive slot.
+  const presentation={compact:false,nodes:model.stations.map(s=>({id:s.id,kind:'station'})),edges:tracks.map(t=>({from:t.from,to:t.to,label:t.label,caption:[t.effect,...Object.entries(t.set??{}).map(([k,v])=>k+'='+JSON.stringify(v))].filter(Boolean).join('; ')||undefined}))};
+  const decorated=layoutApi.decorateTracks(presentation,{positions,nodeWidth:W,compact:false,routes:tracks.map(t=>({d:t.d,labelX:t.x,labelY:t.y}))},false);
+  for(const [i,t] of tracks.entries()){
+   if(presentation.edges[i].caption){t.action= presentation.edges[i].caption;t.train=decorated[i].train;
+    if(t.train){const [x0,y0,x1,y1]=t.train.bounds;include(x0,y0);include(x1,y1);t.actionLabel={x:decorated[i].labelX,y:decorated[i].labelY};}
+   }
+  }
   // Place each complete signal/label/glyph group against station bodies
   // and previously placed annotations, not just the nominal track midpoint.
   // Keep the path itself intact; a thin dashed leader distinguishes a moved
   // annotation from actual rails. Bounds are conservative for system fonts.
   const occupied=stationGeometry.map(s=>({x:s.x-5,y:s.y-5,w:W+10,h:H+10}));
+  for(const t of tracks)if(t.train){const [x0,y0,x1,y1]=t.train.bounds;occupied.push({x:x0,y:y0,w:x1-x0,h:y1-y0});}
   const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
   for(const t of tracks){
-   const anchor={x:t.x,y:t.y},guard=Object.keys(t.when??{}).length>0;
-   const padLeft=guard?38:9,padRight=15+t.label.length*10;
+   const anchor={x:t.x,y:t.y};
+   if(t.action){const short=(v,n)=>v.length>n?v.slice(0,n-1)+'…':v;t.label=short(t.label,15)+' · '+short(t.action,18);}
+
+   const padLeft=9,padRight=15+t.label.length*8;
    const box=(x,y)=>({x:x-padLeft,y:y-24,w:padLeft+padRight,h:34});
    const fits=b=>!occupied.some(o=>overlaps(o,b));
    // Center the annotation group around the geometric anchor, then explore
    // compact offsets. Each candidate has a deterministic priority.
-   const centerShift=(padLeft-padRight)/2, candidates=[];
-   for(const dy of [0,-30,30,-60,60,-90,90,-120,120,-150,150,-180,180])for(const dx of [0,-32,32,-64,64])candidates.push({x:anchor.x+centerShift+dx,y:anchor.y+dy,cost:Math.abs(centerShift+dx)+Math.abs(dy)*1.4});
+   const centerShift=(padLeft-padRight)/2, candidates=[],preferred=t.actionLabel??anchor;
+   for(const dy of [0,-30,30,-60,60,-90,90,-120,120,-150,150,-180,180])for(const dx of [0,-32,32,-64,64])candidates.push({x:preferred.x+centerShift+dx,y:preferred.y+dy,cost:Math.abs(centerShift+dx)+Math.abs(dy)*1.4});
    candidates.sort((a,b)=>a.cost-b.cost);
    let position=candidates.find(c=>fits(box(c.x,c.y)));
    if(!position){const y=Math.max(bottom,...occupied.map(o=>o.y+o.h))+40;position={x:anchor.x+centerShift,y};}
@@ -150,7 +167,7 @@
   return {point:[p[0]+t*u[0],p[1]+t*u[1]]};
  }
  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
- function entersCard(segment,s){const [p,q]=segment,x=s.x+1,y=s.y+1,w=W-2,h=H-2,inside=p=>p[0]>x&&p[0]<x+w&&p[1]>y&&p[1]<y+h;
+ function entersCard(segment,s){const [p,q]=segment,x=s.x+W/2-19,y=s.y+1,w=38,h=H/2-1,inside=p=>p[0]>x&&p[0]<x+w&&p[1]>y&&p[1]<y+h;
   if(inside(p)||inside(q))return true;const a=[x,y],b=[x+w,y],c=[x+w,y+h],d=[x,y+h];return [[a,b],[b,c],[c,d],[d,a]].some(edge=>intersection(segment,edge)?.point);}
  function measureGeometry(g){
   let intrusions=0,crossings=0,overlaps=0,bends=0,length=0;
@@ -170,26 +187,32 @@
  function buildGeometry(model,{optimize=true}={}){
   const baseline=baselinePlacement(model),original=geometryFromPlacement(model,baseline),placement=optimize?dagPlacement(model,baseline.ranks):null;
   if(!placement)return original;
-  const candidate=geometryFromPlacement(model,placement),a=measureGeometry(original),b=measureGeometry(candidate);
-  // Retain simple familiar geometry unless the alternative demonstrably
-  // clears a card, removes a crossing/overlap or eliminates a bend, without
-  // trading these first three quality criteria against one another.
-  const keys=['intrusions','crossings','overlaps'];if(keys.some(k=>b[k]>a[k]))return original;
-  if(keys.some(k=>b[k]<a[k])||b.bends<a.bends&&b.length<=a.length)return candidate;
-  return original;
+  // The structural view and executable view share the compact graph
+  // layout/optimizer on a fully reachable DAG with unique endpoint pairs.
+  // Parallel edges and cycles retain the executable router's lane model;
+  // never collapse them or invent a source-level action node.
+  const distinct=new Set(model.tracks.map(pair)).size===model.tracks.length;
+  const candidates=[];
+  if(distinct){
+   const graph={profile:'flow',compact:true,entry:[model.initial],nodes:model.stations.map(s=>({id:s.id,label:s.label,kind:'station'})),
+    edges:model.tracks.map(t=>({from:t.from,to:t.to,label:eventLabel(model,t.on),steps:[]}))};
+   const common=layoutApi.optimize(graph,0,false).geometry;
+   const routes=graph.edges.map((e,i)=>layoutApi.route(common.positions.get(e.from),common.positions.get(e.to),i,common,false));
+   candidates.push(geometryFromPlacement(model,{ranks:baseline.ranks,positions:common.positions,sharedRoutes:routes}));
+  }
+  candidates.push(geometryFromPlacement(model,placement));
+  let best=original,a=measureGeometry(original);
+  const keys=['intrusions','crossings','overlaps'];
+  for(const candidate of candidates){
+   const b=measureGeometry(candidate);
+   if(keys.some(k=>b[k]>a[k]))continue;
+   if(keys.some(k=>b[k]<a[k])||b.bends<a.bends&&b.length<=a.length||keys.every(k=>b[k]===a[k])&&b.bends===a.bends&&b.length<=a.length){best=candidate;a=b;}
+  }
+  return best;
  }
- // Consistent local vector pictograms, not fonts/emoji. Calls are not part
- // of v1; never fabricate a call node. Guard/action symbols belong to rails.
- const glyphs={
-  station:[['M5 19 C5 13 7 10 11 10 C15 10 17 13 17 19 L20 22 H2 L5 19 Z',true],['M8 24 Q11 28 14 24 M11 7 V10',false]],
-  depot:[['M2 14 L11 5 L20 14 M5 12 V24 H17 V12 M9 24 V17 H13 V24',false]],
-  terminal:[['M4 7 V25 M6 7 H20 V20 H6 Z',false],['M6 7 H11 V12 H6 Z M15 7 H20 V12 H15 Z M11 12 H15 V16 H11 Z M6 16 H11 V20 H6 Z M15 16 H20 V20 H15 Z',true]],
-  guard:[['M5 7 Q19 16 5 25 L5 7 M2 16 H21 M16 12 L21 16 L16 20',false]],
-  decision:[['M5 12 C5 4 18 4 18 12 C18 17 11 17 11 21',false],['M10 25 H12 V27 H10 Z',true]]
- };
- function icon(kind,x,y,color){
-  return node('g',{class:'rp-symbol railway-icon','data-symbol':kind,transform:`translate(${x} ${y})`,'aria-hidden':'true'},
-   glyphs[kind].map(([d,filled])=>node('path',{d,fill:filled?color:'none',stroke:color,'stroke-width':filled?1:1.6,'stroke-linejoin':'round','stroke-linecap':'round'})));
+ // All stations, including branches and terminals, use the shared house.
+ function glyph(kind,x,y,color,fill){
+  return layoutApi.compactGlyphParts(kind,x,y).map(({tag,attrs})=>node(tag,{...attrs,class:'rp-symbol compact-glyph','data-symbol':kind,fill,stroke:color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round','aria-hidden':'true'}));
  }
  const font={'font-family':'system-ui, sans-serif','font-size':12,'font-weight':'normal'};
  function frameFromTrace(initial,trace,at,signals,witness=null){
@@ -215,18 +238,17 @@
    if(kind==='red')parts.push(node('rect',{class:'rp-signal',x:t.x-5,y:t.y-10,width:10,height:10,rx:1,fill:signalColor,stroke:c.bg,'stroke-width':1}));
    else parts.push(node('circle',{class:'rp-signal',cx:t.x,cy:t.y-5,r:5,fill:kind==='inactive'?c.bg:signalColor,stroke:kind==='ambiguous'?c.ink:kind==='inactive'?c.muted:c.bg,'stroke-width':kind==='ambiguous'?2:1.5}));
    parts.push(txt(t.label,{class:'rp-label',x:t.x+9,y:t.y-1,...font,'font-size':11,fill:c.ink,stroke:c.bg,'stroke-width':4,'paint-order':'stroke'}));
-   if(Object.keys(t.when??{}).length)parts.push(icon('guard',t.x-34,t.y-22,c.guard));
-   children.push(node('g',{class:['rp-track','track',active?'active visited':'',counter?'witness':'',candidate?'candidate attempt':'',current?'current-step':''].filter(Boolean).join(' '),'data-track':t.id,'data-signal':kind},parts));
+   if(t.train)parts.push(node('g',{class:'action-train','data-symbol':'function','aria-hidden':'true','data-contacts':JSON.stringify(t.train.contacts)},[node('path',{d:t.train.d,fill:c.panel,stroke:c.action,'stroke-width':2,'stroke-linejoin':'round'}),...t.train.wheels.map(w=>node('circle',{...w,fill:c.panel,stroke:c.action,'stroke-width':2}))]));
+   children.push(node('g',{class:['rp-track','track',active?'active visited':'',counter?'witness':'',candidate?'candidate attempt':'',current?'current-step':''].filter(Boolean).join(' '),'data-track':t.id,'data-signal':kind,'data-guarded':String(Object.keys(t.when??{}).length>0)},parts));
   }
   for(const s of geometry.stations){
-   const current=s.id===frame.state.station,failure=s.id===frame.failureStation,kind=s.terminal?'terminal':s.outdegree>1?'decision':s.id===geometry.initial?'depot':'station';
+   const current=s.id===frame.state.station,failure=s.id===frame.failureStation;
    const color=current?c.current:failure?c.witness:c.rail,border=failure?c.witness:color;
-   const parts=[node('title',{},[],s.label+' ['+s.id+']'+(kind==='decision'?' · Развилка: '+s.outdegree+' исходящих путей':'')),node('rect',{width:W,height:H,rx:8,fill:c.panel,stroke:border,'stroke-width':current||failure?5:2,...(failure?{'stroke-dasharray':'5 3'}:{})}),
-     icon(kind,8,12,kind==='terminal'?c.green:kind==='decision'?c.guard:kind==='depot'?c.current:c.action),
-     txt(s.label.length>23?s.label.slice(0,22)+'…':s.label,{x:36,y:23,...font,fill:c.ink}),
-     txt((s.id.length>16?s.id.slice(0,15)+'…':s.id)+(s.terminal?' · КОНЕЧНАЯ':s.id===geometry.initial?' · НАЧАЛО':''),{x:36,y:41,...font,'font-size':10,fill:c.muted})];
-   if(current)parts.push(node('g',{class:'rp-train',transform:`translate(${W-24} 33)`,'aria-hidden':'true'},[node('path',{d:'M0 10 V4 H5 V0 H11 V4 H17 V10 Z',fill:c.current,stroke:c.bg,'stroke-width':1}),node('circle',{cx:4,cy:12,r:2,fill:c.current,stroke:c.bg,'stroke-width':1}),node('circle',{cx:13,cy:12,r:2,fill:c.current,stroke:c.bg,'stroke-width':1})]));
-   children.push(node('g',{class:'rp-station station'+(current?' current':'')+(failure?' failure':''),'data-station':s.id,transform:`translate(${s.x} ${s.y})`},parts));
+   const parts=[node('title',{},[],s.label+' ['+s.id+']'+(s.outdegree>1?' · Развилка: '+s.outdegree+' исходящих путей':'')+(s.terminal?' · КОНЕЧНАЯ':s.id===geometry.initial?' · НАЧАЛО':'')),
+     node('rect',{width:W,height:H,fill:'none',stroke:'none','class':'rp-station-space'}),
+     ...glyph('station',W/2,H/2,border,c.panel),
+     txt(s.label.length>16?s.label.slice(0,15)+'…':s.label,{x:W/2,y:44,'text-anchor':'middle',...font,fill:current?c.current:failure?c.witness:c.ink})];
+   children.push(node('g',{class:'rp-station station'+(current?' current':'')+(failure?' failure':''),'data-station':s.id,'data-role':s.terminal?'terminal':s.id===geometry.initial?'initial':s.outdegree>1?'decision':'station',transform:`translate(${s.x} ${s.y})`},parts));
   }
   return node('svg',{xmlns:'http://www.w3.org/2000/svg',viewBox:geometry.box.join(' '),width:w,height:h,role:'img','aria-label':'Железная дорога исполняемой модели'},children);
  }

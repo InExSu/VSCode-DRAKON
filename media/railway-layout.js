@@ -7,6 +7,12 @@
  else root.RailwayLayout=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
  const W=170,H=52,PX=265,PY=130,M=70,BAND_GAP=70,LANE_GAP=18;
+ // Shared vector geometry: a house rests on the rail; the locomotive
+ // wheels touch its baseline. Both editors consume these primitives.
+ function compactGlyphParts(kind,x,y){
+  if(kind==='station')return [{tag:'path',attrs:{d:'M'+(x-16)+' '+y+' V'+(y-13)+' H'+(x-20)+' L'+x+' '+(y-26)+' L'+(x+20)+' '+(y-13)+' H'+(x+16)+' V'+y+' Z M'+(x-4)+' '+y+' V'+(y-9)+' H'+(x+4)+' V'+y}}];
+  return [{tag:'path',attrs:{d:'M'+(x-18)+' '+(y-7)+' V'+(y-18)+' H'+(x-7)+' V'+(y-14)+' H'+(x+5)+' V'+(y-21)+' H'+(x+11)+' V'+(y-14)+' H'+(x+15)+' L'+(x+19)+' '+(y-7)+' Z M'+(x-15)+' '+(y-11)+' V'+(y-16)+' H'+(x-10)+' V'+(y-11)+' Z'}},...[-10,10].map(offset=>({tag:'circle',attrs:{cx:x+offset,cy:y-3.6,r:3.6}}))];
+ }
  // A presentation-only quotient of linear ordinary action chains. The
  // source graph remains intact: every displayed rail records the ordered
  // original edge indices and action IDs. Mode/checker edges and explicit
@@ -437,5 +443,5 @@
   }
   return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
  }
- return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,projectActions,railText,decorateTracks,functionNode,W,H,PX,PY,LANE_GAP};
+ return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,projectActions,railText,decorateTracks,functionNode,compactGlyphParts,directCompactRoute,W,H,PX,PY,LANE_GAP};
 });
