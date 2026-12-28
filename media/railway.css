@@ -60,3 +60,15 @@ body[data-diagram-theme="light"] #railway-panel{--witness:#841caf;--witness-star
 #railway-witness p{font-size:12px}
 
 #railway-panel .edge text.action-caption{fill:var(--accent);font-size:11px}
+
+/* Compact structural view: physical station silhouettes on their rail, not cards. */
+#railway-panel .compact-node rect.compact-hit{fill:none;stroke:none;pointer-events:all}
+#railway-panel .compact-local-track{fill:none;stroke:var(--rail);stroke-width:3;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#railway-panel .compact-glyph{stroke:var(--accent);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#railway-panel .compact-glyph.glyph-outline{fill:var(--bg)}
+#railway-panel .compact-glyph.glyph-filled{fill:var(--accent)}
+#railway-panel .compact-node .compact-title{font-size:11px;fill:var(--ink);stroke:var(--bg);stroke-width:3px;paint-order:stroke}
+#railway-panel .compact-node.selected .compact-glyph,#railway-panel .compact-node:focus .compact-glyph{stroke-width:3}
+#railway-panel .action-train{pointer-events:none}
+#railway-panel .action-train .train-body,#railway-panel .action-train .train-wheel{fill:var(--bg);stroke:var(--accent);stroke-width:1.5;stroke-linejoin:round}
+body[data-diagram-theme="light"] #railway-panel .compact-node rect.compact-hit{fill:none;stroke:none}

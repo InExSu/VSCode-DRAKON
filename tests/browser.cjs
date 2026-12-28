@@ -887,13 +887,36 @@ async function run(){
     assert.deepEqual(covered,cg.edges.map((_,i)=>i));
     assert.equal(await page.locator('#railway-world .action-caption').count(),8);
     await page.locator('#railway-optimize').click();assert.match(await page.locator('#railway-summary').textContent(),/40 → 0/);
-    const compactPng=await exportPng('railway');assert.notDeepEqual(compactPng.bytes,optimizedLight.bytes);
+    const compactSymbols=await page.locator('#railway-world .compact-node').evaluateAll(es=>es.map(e=>({id:e.dataset.id,baseline:+e.dataset.baseline,house:e.classList.contains('station'),visibleCard:getComputedStyle(e.querySelector('.compact-hit')).stroke!=='none'||getComputedStyle(e.querySelector('.compact-hit')).fill!=='none',bases:[...e.querySelectorAll('.compact-local-track')].map(p=>p.getAttribute('d'))})));
+    assert.deepEqual(await page.locator("#railway-world .compact-glyph").evaluateAll(es=>[...new Set(es.map(e=>e.dataset.symbol))]),["station"],"questions and endpoints use the house role too");
+    assert.equal(compactSymbols.length,16);assert.ok(compactSymbols.every(x=>x.baseline===26&&!x.visibleCard));
+    assert.ok(compactSymbols.every(x=>x.bases.length===0),'no perpendicular inner station connectors');
+    const directPorts=await page.locator('#railway-world').evaluate(world=>{
+     const nodes=new Map([...world.querySelectorAll('.compact-node')].map(e=>[e.dataset.id,{x:+e.dataset.x,y:+e.dataset.y,width:+e.querySelector('.compact-hit').getAttribute('width')}]));
+     return [...world.querySelectorAll('.edge')].every(e=>{const p=e.querySelector('.track');return [[p.getPointAtLength(0),nodes.get(e.dataset.from)],[p.getPointAtLength(p.getTotalLength()),nodes.get(e.dataset.to)]].every(([v,n])=>{const x=v.x-n.x,y=v.y-n.y,half=n.width/2;return Math.abs(Math.abs(x-half)-16)<.05&&y>=12.95&&y<=26.05||Math.abs(x-half)<.05&&(Math.abs(y)<.05||Math.abs(y-26)<.05);});});
+    });assert.ok(directPorts,'all tracks meet direct house contour ports');
+    const trains=await page.locator('#railway-world .action-train').evaluateAll(es=>es.map(e=>({contacts:JSON.parse(e.dataset.contacts),circles:[...e.querySelectorAll('circle')].map(c=>[+c.getAttribute('cx'),+c.getAttribute('cy'),+c.getAttribute('r')]),d:e.parentElement.querySelector('.track').getAttribute('d')})));
+    assert.equal(trains.length,8);for(const t of trains)for(const [i,c] of t.contacts.entries())assert.ok(Math.abs(Math.hypot(t.circles[i][0]-c[0],t.circles[i][1]-c[1])-t.circles[i][2])<1e-6);
+    const compactPng=await exportPng('railway');assert.notDeepEqual(compactPng.bytes,optimizedLight.bytes);assert.ok(compactPng.info.w<optimizedLight.info.w*.8,'compact full PNG actually shrinks');
     await page.locator('#theme').selectOption('dark');const compactDark=await exportPng('railway');assert.notDeepEqual(compactDark.bytes,compactPng.bytes);await page.locator('#theme').selectOption('light');
     await page.locator('#railway-wrap').click();assert.equal(await page.locator('#railway-world .action-caption').count(),8);assert.equal(await page.locator('#railway-world .node').count(),16);
     await page.locator('#railway-wrap').click();await page.locator('#railway-optimize').click();await actionToggle.click();
     assert.equal(await actionToggle.textContent(),'Действия на рельсах');assert.deepEqual(await routes(),beforeConverging);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),converging);
     checked('Action chains on rails preserve exact ordered source edges/actions, selection, optimize, Snake, both theme PNGs, detailed restoration and unchanged source');
+    const callFlow=JSON.stringify({type:'drakon',name:'Function station navigation',items:{h:{type:'header',content:'Function station navigation'},s:{type:'branch',branchId:0,content:'Start',one:'prepare'},prepare:{type:'action',content:'Prepare',one:'invoke'},invoke:{type:'insertion',content:'fulfillment',one:'end'},end:{type:'end'}}});
+    const callDiagram=parseDiagram(callFlow),callGraph=parseRailway(callFlow,'.drakon'),callHierarchy=await resolveHierarchy(fullPath,callDiagram,()=>undefined,callFlow,callGraph);
+    await send({type:'document',revision:++rev,diagram:callDiagram,sourceText:callFlow,graph:callGraph,hierarchy:callHierarchy});
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('Function station navigation'));
+    await actionToggle.click();assert.equal(await page.locator('#railway-world .node[data-id="invoke"] .compact-glyph[data-symbol="function"]').count(),3);
+    await page.locator('#railway-world .node[data-id="invoke"]').press('Enter');await page.getByRole('button',{name:'Открыть fulfillment →',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('order / fulfillment'));assert.ok(await actionToggle.isDisabled(),'formal checker mode retains details and exact source keys');
+    await page.locator('#railway-back').click();await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('Function station navigation'));assert.equal(await actionToggle.textContent(),'Подробный вид');
+    await actionToggle.click();
+    checked('Compact locomotive call retains its original ID and real child navigation; formal mode cannot be folded');
+    const noAction='# No folded action\n  ? Ready?\n    да:\n    нет:\n';
+    await send({type:'document',revision:++rev,dsl:true,sourceText:noAction,graph:parseRailway(noAction,'.dsl')});await page.waitForFunction(()=>document.querySelector('#title').textContent==='No folded action');
+    assert.ok(!await actionToggle.isDisabled());await actionToggle.click();assert.ok(await page.locator('#railway-world .compact-node').count()>=2);assert.equal(await page.locator('#railway-world .action-train').count(),0);await actionToggle.click();
     // Finite state checking runs in the host; exercise the actual rendered
     // report and source-keyed counterexample mapping, not text matching.
     const modelSource=fs.readFileSync(path.join(__dirname,'fixtures/finite-order.dsl'),'utf8');
