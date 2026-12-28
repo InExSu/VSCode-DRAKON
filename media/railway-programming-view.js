@@ -4,9 +4,27 @@
  const {parseRailway}=window.RailwayProgramming,{buildGeometry,frameFromTrace,scene,mount}=window.RailwayDiagram;
  const MAX_TRACE=512,CHECK_LIMIT=256,MAX_FINDINGS=40;
  let revision=-1,loaded=false,railway=null,trace=[],at=0,witness=null,report=null,geometry=null,exporting=false,pngId=0,svgExporting=false,svgId=0;
+ // Same user-facing zoom range, toolbar factor and Ctrl+wheel levels as
+ // DrakonWidget. Only the viewport sheet has presentation dimensions;
+ // the canonical SVG viewBox, drawing, trace and exports never change.
+ const viewport=$('map').closest('.rp-map'),sheet=$('sheet'),zoomControls=['zoom-minus','zoom-reset','zoom-plus','zoom-fit'].map($);
+ const wheelLevels=[3300,5000,6700,7500,9000,10000,11000,12000,15000,20000,25000,30000];
+ let zoom=10000,autoFit=false,drag=null,savedScroll={x:0,y:0};
+ const clampZoom=z=>Math.max(2500,Math.min(40000,Math.round(z)));
+ function zoomLabel(){ $('zoom-reset').textContent=Math.round(zoom/100)+'%';zoomControls.forEach(b=>b.disabled=!geometry);$('zoom-minus').disabled=!geometry||zoom===2500;$('zoom-plus').disabled=!geometry||zoom===40000; }
+ function resizeSheet(){if(!geometry)return;const [, ,w,h]=geometry.box;sheet.style.setProperty('--rp-world-width',w*zoom/10000+'px');sheet.style.setProperty('--rp-world-height',h*zoom/10000+'px');zoomLabel();}
+ function fit(){if(!geometry||!viewport.clientWidth||!viewport.clientHeight)return;autoFit=true;const [,,w,h]=geometry.box;zoom=clampZoom(10000*Math.min(1,(viewport.clientWidth-40)/w,(viewport.clientHeight-40)/h));resizeSheet();viewport.scrollLeft=0;viewport.scrollTop=0;}
+ function setZoom(next,x=viewport.clientWidth/2,y=viewport.clientHeight/2){if(!geometry)return;const old=zoom;next=clampZoom(next);autoFit=false;if(next===old)return;const left=viewport.scrollLeft,top=viewport.scrollTop;zoom=next;resizeSheet();viewport.scrollLeft=(left+x)*next/old-x;viewport.scrollTop=(top+y)*next/old-y;}
+ $('zoom-minus').onclick=()=>setZoom(zoom/1.25);$('zoom-plus').onclick=()=>setZoom(zoom*1.25);$('zoom-reset').onclick=()=>setZoom(10000);$('zoom-fit').onclick=fit;
+ viewport.addEventListener('wheel',e=>{if(!geometry)return;e.preventDefault();if(e.ctrlKey){const rect=viewport.getBoundingClientRect(),next=e.deltaY>0?[...wheelLevels].reverse().find(z=>z<zoom):wheelLevels.find(z=>z>zoom);if(next!==undefined)setZoom(next,e.clientX-rect.left,e.clientY-rect.top);}else{autoFit=false;if(e.shiftKey)viewport.scrollLeft+=e.deltaY/2;else{viewport.scrollTop+=e.deltaY/2;viewport.scrollLeft+=e.deltaX/2;}}},{passive:false});
+ viewport.addEventListener('pointerdown',e=>{if(!geometry||!e.isPrimary||e.button!==0||e.target===viewport)return;autoFit=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:viewport.scrollLeft,top:viewport.scrollTop};viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging');e.preventDefault();});
+ viewport.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId){viewport.scrollLeft=drag.left+drag.x-e.clientX;viewport.scrollTop=drag.top+drag.y-e.clientY;}});
+ function endDrag(e){if(drag?.id!==e.pointerId)return;drag=null;viewport.classList.remove('dragging');if(viewport.hasPointerCapture(e.pointerId))viewport.releasePointerCapture(e.pointerId);}
+ viewport.addEventListener('pointerup',endDrag);viewport.addEventListener('pointercancel',endDrag);viewport.addEventListener('lostpointercapture',endDrag);
+ new ResizeObserver(()=>{if(geometry&&autoFit&&!$('main').hidden)fit();}).observe(viewport);
  const html=(tag,label)=>{const e=document.createElement(tag);e.textContent=label;return e;};
  const state=()=>at?trace[at-1].next:railway.initial();
- function updateControls(){$('png').disabled=exporting||svgExporting||!railway;$('svg').disabled=exporting||svgExporting||!railway;$('open-source').disabled=!loaded;}
+ function updateControls(){$('png').disabled=exporting||svgExporting||!railway;$('svg').disabled=exporting||svgExporting||!railway;$('open-source').disabled=!loaded;zoomLabel();}
  function finishPng(id,status,text){
   if(!exporting||id!==pngId)return;
   exporting=false;$('png').dataset.exportState=status;updateControls();$('status').textContent=text;
@@ -16,7 +34,8 @@
   if(clearReport){report=null;$('analysis').hidden=true;$('findings').replaceChildren();}
  }
  function clear(){
-  railway=null;geometry=null;reset();$('main').hidden=true;$('map').replaceChildren();updateControls();$('title').textContent='Railway Programming';$('error').hidden=true;
+  if(geometry)savedScroll={x:viewport.scrollLeft,y:viewport.scrollTop};
+  drag=null;viewport.classList.remove('dragging');railway=null;geometry=null;reset();$('main').hidden=true;$('map').replaceChildren();updateControls();$('title').textContent='Railway Programming';$('error').hidden=true;
  }
  function effectiveTheme(){const value=$('theme').value;return value==='auto'?(document.body.classList.contains('vscode-light')||document.body.classList.contains('vscode-high-contrast-light')?'light':document.body.classList.contains('vscode-dark')||document.body.classList.contains('vscode-high-contrast')?'dark':matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):value;}
  function paint(){document.body.dataset.theme=effectiveTheme();if(railway&&geometry){const current=state();mount($('map'),scene(geometry,frameFromTrace(railway.initial(),trace,at,railway.signals(current),witness),effectiveTheme()));}}
@@ -82,7 +101,7 @@
    if(m.error)throw Error(m.error);railway=parseRailway(m.source);$('title').textContent=railway.model.name;
    const events=[...new Set(railway.model.tracks.map(t=>t.on))].sort();
    $('event').replaceChildren(...events.map(e=>{const option=html('option',e);option.value=e;return option;}));
-   renderMap();$('main').hidden=false;updateControls();show();
+   renderMap();$('main').hidden=false;resizeSheet();updateControls();show();if(autoFit)fit();else{viewport.scrollLeft=savedScroll.x;viewport.scrollTop=savedScroll.y;}
   }catch(e){clear();$('error').hidden=false;$('error').textContent=String(e.message).slice(0,300);$('status').textContent='Модель не поддерживается';}
  });
  api.postMessage({type:'ready'});
