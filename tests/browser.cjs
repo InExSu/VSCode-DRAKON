@@ -504,6 +504,16 @@ async function run(){
     assert.equal(await page.locator('#location').textContent(),'order / fulfillment');
     if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-scheme.png'});
     await page.getByRole('button',{name:'Железная дорога',exact:true}).click();assert.deepEqual(await routes(),edges);
+    // Regression observed in actual VS Code at a 626px editor: 70% → 110%
+    // widened #reset by 8.26px, wrapped the toolbar and invalidated Fit.
+    await page.setViewportSize({width:626,height:747});
+    await page.locator('body').evaluate(e=>{e.style.setProperty('--vscode-font-family','monospace');});
+    await page.getByRole('button',{name:'Вписать',exact:true}).click();
+    const compact=()=>page.evaluate(()=>{const r=s=>{const b=document.querySelector(s).getBoundingClientRect();return [b.width,b.height]};return {bar:r('.toolbar'),map:r('#railway-svg'),button:r('#reset')};});
+    const compactBefore=await compact(),compactFit=await page.locator('#railway-world').getAttribute('transform');
+    await page.locator('#plus').click();await page.locator('#plus').click();assert.deepEqual(await compact(),compactBefore,'zoom digits must not resize the viewport');
+    await page.getByRole('button',{name:'Вписать',exact:true}).click();assert.equal(await page.locator('#railway-world').getAttribute('transform'),compactFit);
+    await page.locator('body').evaluate(e=>e.style.removeProperty('--vscode-font-family'));await page.setViewportSize({width:1360,height:900});
     await page.getByRole('button',{name:'PAYMENT',exact:true}).click();await page.getByRole('button',{name:'Открыть payment →',exact:true}).click();
     assert.match(await page.locator('#railway-title').textContent(),/order \/ fulfillment \/ payment/);
     await page.locator('#plus').click();await page.locator('#plus').click();

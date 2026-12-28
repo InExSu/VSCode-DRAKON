@@ -80,3 +80,7 @@ body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; 
 #logic-model li small{display:block;white-space:pre-wrap;user-select:text}
 
 .theme-label[hidden]{display:none}
+
+/* The zoom label is 8px wider at three digits. Do not reflow the toolbar
+   (and resize its own fit target) when 70% becomes 110%. */
+#reset{flex:0 0 64px;width:64px;min-width:64px;font-variant-numeric:tabular-nums}
