@@ -16,7 +16,21 @@
  function fit(){if(!geometry||!viewport.clientWidth||!viewport.clientHeight)return;autoFit=true;const [,,w,h]=geometry.box;zoom=clampZoom(10000*Math.min(1,(viewport.clientWidth-40)/w,(viewport.clientHeight-40)/h));resizeSheet();viewport.scrollLeft=0;viewport.scrollTop=0;}
  function setZoom(next,x=viewport.clientWidth/2,y=viewport.clientHeight/2){if(!geometry)return;const old=zoom;next=clampZoom(next);autoFit=false;if(next===old)return;const left=viewport.scrollLeft,top=viewport.scrollTop;zoom=next;resizeSheet();viewport.scrollLeft=(left+x)*next/old-x;viewport.scrollTop=(top+y)*next/old-y;}
  $('zoom-minus').onclick=()=>setZoom(zoom/1.25);$('zoom-plus').onclick=()=>setZoom(zoom*1.25);$('zoom-reset').onclick=()=>setZoom(10000);$('zoom-fit').onclick=fit;
- viewport.addEventListener('wheel',e=>{if(!geometry)return;e.preventDefault();if(e.ctrlKey){const rect=viewport.getBoundingClientRect(),next=e.deltaY>0?[...wheelLevels].reverse().find(z=>z<zoom):wheelLevels.find(z=>z>zoom);if(next!==undefined)setZoom(next,e.clientX-rect.left,e.clientY-rect.top);}else{autoFit=false;if(e.shiftKey)viewport.scrollLeft+=e.deltaY/2;else{viewport.scrollTop+=e.deltaY/2;viewport.scrollLeft+=e.deltaX/2;}}},{passive:false});
+ // Ordinary wheel zooms, Ctrl-wheel remains compatible, Shift or a
+ // predominantly horizontal trackpad gesture pans. Accumulate tiny
+ // trackpad deltas so a single swipe does not race through every level.
+ let wheelDelta=0,wheelTime=0;
+ viewport.addEventListener('wheel',e=>{
+  if(!geometry)return;e.preventDefault();
+  const unit=e.deltaMode===1?16:e.deltaMode===2?viewport.clientHeight:1,dx=e.deltaX*unit,dy=e.deltaY*unit;
+  if(e.shiftKey||(!e.ctrlKey&&Math.abs(dx)>Math.abs(dy)*1.2)){autoFit=false;wheelDelta=0;viewport.scrollLeft+=(e.shiftKey?(dy||dx):dx)/2;return;}
+  if(!dy)return;
+  if(e.timeStamp-wheelTime>180||Math.sign(dy)!==Math.sign(wheelDelta))wheelDelta=0;
+  wheelTime=e.timeStamp;wheelDelta+=dy;
+  if(Math.abs(wheelDelta)<(e.ctrlKey?10:24))return;
+  const rect=viewport.getBoundingClientRect(),next=wheelDelta>0?[...wheelLevels].reverse().find(z=>z<zoom):wheelLevels.find(z=>z>zoom);wheelDelta=0;
+  if(next!==undefined)setZoom(next,e.clientX-rect.left,e.clientY-rect.top);
+ },{passive:false});
  viewport.addEventListener('pointerdown',e=>{if(!geometry||!e.isPrimary||e.button!==0||e.target===viewport)return;autoFit=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:viewport.scrollLeft,top:viewport.scrollTop};viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging');e.preventDefault();});
  viewport.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId){viewport.scrollLeft=drag.left+drag.x-e.clientX;viewport.scrollTop=drag.top+drag.y-e.clientY;}});
  function endDrag(e){if(drag?.id!==e.pointerId)return;drag=null;viewport.classList.remove('dragging');if(viewport.hasPointerCapture(e.pointerId))viewport.releasePointerCapture(e.pointerId);}

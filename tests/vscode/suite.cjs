@@ -326,6 +326,7 @@ async function run(){
     await ui.call('rpPrev');assert.equal((await ui.call('rpState')).value.station,'paid');
     assert.match(await ui.call('rpCheck'),/^pass/);assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
     assert.equal(await ui.call('rpZoom'),'100%');const zoomState=await ui.call('rpState');
+    await ui.call('rpWheelZoom');await until(async()=>await ui.call('rpZoom')==='110%','actual plain wheel zoom on executable railway');await ui.call('rpZoomReset');assert.equal(await ui.call('rpZoom'),'100%');
     await ui.call('rpZoomPlus');assert.equal(await ui.call('rpZoom'),'125%');await ui.call('rpZoomPlus');assert.equal(await ui.call('rpZoom'),'156%');await ui.call('rpPrev');assert.equal(await ui.call('rpZoom'),'156%');
     // Return to the previous test's exact step and verify zoom did not execute an event.
     await ui.call('rpZoomMinus');assert.equal(await ui.call('rpZoom'),'125%');

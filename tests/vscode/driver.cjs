@@ -39,6 +39,9 @@ async function execute(op,value){
     }
     case 'rpEvent':await frame.locator('#rp-event').selectOption(value);await frame.locator('#rp-dispatch').press('Enter');return true;
     case 'rpZoom':return frame.locator('#rp-zoom-reset').textContent();
+    case 'rpWheelZoom':{
+      const rect=await frame.locator('.rp-map').boundingBox();await page.mouse.move(rect.x+Math.min(80,rect.width/2),rect.y+Math.min(80,rect.height/2));await page.mouse.wheel(0,-60);return true;
+    }
     case 'rpZoomPlus':await frame.locator('#rp-zoom-plus').press('Enter');return true;
     case 'rpZoomMinus':await frame.locator('#rp-zoom-minus').press('Enter');return true;
     case 'rpZoomReset':await frame.locator('#rp-zoom-reset').press('Enter');return true;
