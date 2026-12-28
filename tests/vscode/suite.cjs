@@ -338,7 +338,12 @@ async function run(){
     await until(async()=>/Unsupported railway version/.test(await ui.call('rpError')),'invalid unsaved source reflected in graph');
     assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
     await vscode.commands.executeCommand('undo');await until(()=>rpDocument.getText()===railwaySource,'native editor undo restores exact source');
-    const editedRailway=railwaySource.replace('Обработка заказа','Отредактированный заказ');await replaceAll(rpEditor,editedRailway);assert.ok(await rpDocument.save());assert.equal(await fs.readFile(railwayFile,'utf8'),editedRailway);
+    const editedRailway=railwaySource.replace('Обработка заказа','Отредактированный заказ');await replaceAll(rpEditor,editedRailway);
+    assert.ok(rpDocument.isDirty);assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram',shortUri);await ui.call('findRailwayProgramming','Отредактированный заказ');
+    assert.equal((await ui.call('rpState')).value.station,'depot');assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource,'unsaved model drives graph without changing disk');
+    await ui.call('rpOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===shortUri.toString(),'reopen same dirty Railway document');
+    assert.equal(vscode.window.activeTextEditor.document,rpDocument);assert.ok(rpDocument.isDirty);assert.equal(rpDocument.getText(),editedRailway);assert.ok(await rpDocument.save());assert.equal(await fs.readFile(railwayFile,'utf8'),editedRailway);
     await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram',shortUri);await ui.call('findRailwayProgramming','Отредактированный заказ');assert.equal((await ui.call('rpState')).value.station,'depot');
 
     const changedRailway=railwaySource.replace('Обработка заказа','Новое железнодорожное задание');await fs.writeFile(railwayFile+'.tmp',changedRailway);await fs.rename(railwayFile+'.tmp',railwayFile);
@@ -369,7 +374,12 @@ async function run(){
     await replaceAll(drakonEditor,'{');await until(()=>vscode.languages.getDiagnostics(editDrakonUri).some(d=>d.severity===vscode.DiagnosticSeverity.Error),'native JSON syntax diagnostics for .drakon');
     await until(async()=>/не может быть показана/.test(await ui.call('message')),'invalid .drakon buffer reflected in graph');assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editDrakonSource);
     await vscode.commands.executeCommand('undo');await until(()=>drakonDocument.getText()===editDrakonSource,'native DRAKON undo restores source');
-    const editedDrakon=editDrakonSource.replace('Редактируемый ДРАКОН','Обновлённый ДРАКОН');await replaceAll(drakonEditor,editedDrakon);assert.ok(await drakonDocument.save());
+    const editedDrakon=editDrakonSource.replace('Редактируемый ДРАКОН','Обновлённый ДРАКОН');await replaceAll(drakonEditor,editedDrakon);
+    assert.ok(drakonDocument.isDirty);assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editDrakonSource);
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram',editDrakonUri);await ui.call('findNative','Обновлённый ДРАКОН');
+    assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editDrakonSource,'unsaved native JSON drives graph without changing disk');
+    await ui.call('nativeOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===editDrakonUri.toString(),'reopen same dirty DRAKON document');
+    assert.equal(vscode.window.activeTextEditor.document,drakonDocument);assert.ok(drakonDocument.isDirty);assert.equal(drakonDocument.getText(),editedDrakon);assert.ok(await drakonDocument.save());
     await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram',editDrakonUri);await ui.call('findNative','Обновлённый ДРАКОН');assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editedDrakon);
     const legacyDrakonUri=vscode.Uri.file(path.join(work,'legacy.drakon.json'));
     await fs.writeFile(legacyDrakonUri.fsPath,editDrakonSource.replace('Редактируемый ДРАКОН','Старый формат ДРАКОН'));await vscode.commands.executeCommand('vscode.open',legacyDrakonUri);await ui.call('findNative','Старый формат ДРАКОН');

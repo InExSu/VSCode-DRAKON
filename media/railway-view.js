@@ -39,7 +39,7 @@ function zoom(f,cx,cy){autoView='manual';const r=svg.getBoundingClientRect(),px=
 function select(e,title,lines){selected={kind:e.dataset.kind,id:e.dataset.id,key:e.dataset.semanticKey};world.querySelectorAll('.selected').forEach(n=>n.classList.remove('selected'));e.classList.add('selected');by('selection').textContent=title;by('details').textContent=lines.filter(Boolean).join('\n');by('calls').replaceChildren();}
 function bind(e,action){e.setAttribute('tabindex','0');e.setAttribute('role','button');e.addEventListener('click',ev=>{ev.stopPropagation();action()});e.addEventListener('keydown',ev=>{if(['Enter',' '].includes(ev.key)){ev.preventDefault();action()}});}
 function render(g,preserve=false){
- const previous=preserve?selected:null;selected=null;graph=g;world.replaceChildren();by('title').textContent=(location?.trail?.length?location.trail.join(' / ')+' · ':'')+g.title;by('back').hidden=!location?.hasParent;by('calls').replaceChildren();by('summary').textContent=(g.profile==='modes'?'Управляющие состояния':'Структурный поток')+'\n'+g.nodes.length+' узлов · '+g.edges.length+' связей\n'+g.note;by('selection').textContent='Выберите станцию или рельсы';by('details').textContent='';
+ const previous=preserve?selected:null;selected=null;graph=g;world.replaceChildren();by('title').textContent=(location?.trail?.length?location.trail.join(' / ')+' · ':'')+g.title;by('title').title=by('title').textContent;by('back').hidden=!location?.hasParent;by('calls').replaceChildren();by('summary').textContent=(g.profile==='modes'?'Управляющие состояния':'Структурный поток')+'\n'+g.nodes.length+' узлов · '+g.edges.length+' связей\n'+g.note;by('selection').textContent='Выберите станцию или рельсы';by('details').textContent='';
  const width=svg.getBoundingClientRect().width,result=optimized?optimize(g,width,wrapped,manualColumns):null;
  const geometry=result?result.geometry:layout(g,width,wrapped,null,manualColumns),p=geometry.positions;currentGeometry=geometry;
  by('optimize').disabled=false;by('optimize').textContent=optimized?'Исходный вид':'Оптимизировать';by('optimize').setAttribute('aria-pressed',String(optimized));
@@ -119,7 +119,7 @@ function show(g,next,error){
  if(!same||graph!==g)setWitness(null);
  location=next;
  by('error').hidden=!error;by('error').textContent=error||'';
- if(!g||error){graph=null;selected=null;world.replaceChildren();by('calls').replaceChildren();by('summary').textContent='';by('title').textContent='Железная дорога';by('back').hidden=!location?.hasParent;by('wrap').disabled=true;by('optimize').disabled=true;by('columns-controls').hidden=true;currentGeometry=null;return false;}
+ if(!g||error){graph=null;selected=null;world.replaceChildren();by('calls').replaceChildren();by('summary').textContent='';by('title').textContent='Железная дорога';by('title').title=by('title').textContent;by('back').hidden=!location?.hasParent;by('wrap').disabled=true;by('optimize').disabled=true;by('columns-controls').hidden=true;currentGeometry=null;return false;}
  if(!unchanged)render(g,same);
  else if(Math.abs(svg.getBoundingClientRect().width-lastWidth)>1&&wrapped)resizeWrapped();
  else update();

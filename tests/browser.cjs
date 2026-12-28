@@ -507,11 +507,11 @@ async function run(){
     await page.getByRole('button',{name:'PAYMENT',exact:true}).click();await page.getByRole('button',{name:'Открыть payment →',exact:true}).click();
     assert.match(await page.locator('#railway-title').textContent(),/order \/ fulfillment \/ payment/);
     await page.locator('#plus').click();await page.locator('#plus').click();
-    const zoomBefore=await page.locator('#reset').textContent(),transformBefore=await page.locator('#railway-world').getAttribute('transform');
-    const changed=JSON.parse(fullHierarchy.machines.payment.sourceText);changed.name='Оплата обновлена';
+    const zoomBefore=await page.locator('#reset').textContent(),transformBefore=await page.locator('#railway-world').getAttribute('transform'),heightBefore=await page.locator('#railway-svg').evaluate(e=>e.getBoundingClientRect().height);
+    const changed=JSON.parse(fullHierarchy.machines.payment.sourceText);changed.name='Оплата обновлена · '+'длинная метка '.repeat(20);
     const updated=JSON.parse(JSON.stringify(fullHierarchy));updated.machines.payment.sourceText=JSON.stringify(changed);updated.machines.payment.diagram=parseDiagram(updated.machines.payment.sourceText);updated.machines.payment.graph=parseRailway(updated.machines.payment.sourceText,'.drakon');
     await send({...fullDoc,hierarchy:updated,revision:++rev});await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('Оплата обновлена'));
-    assert.equal(await page.locator('#reset').textContent(),zoomBefore);assert.equal(await page.locator('#railway-world').getAttribute('transform'),transformBefore);
+    assert.equal(await page.locator('#reset').textContent(),zoomBefore);assert.equal(await page.locator('#railway-world').getAttribute('transform'),transformBefore);assert.equal(await page.locator('#railway-svg').evaluate(e=>e.getBoundingClientRect().height),heightBefore,'long changed title must not resize map');
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),updated.machines.payment.sourceText);
     await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===2);assert.match(await page.locator('#location').textContent(),/payment/);
     // A schema generator may renumber insertion IDs without changing the
