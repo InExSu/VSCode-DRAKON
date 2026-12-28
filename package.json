@@ -31,7 +31,9 @@
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.dslPreview",
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.petriPreview",
     "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview",
-    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.railwayFilePreview"
+    "onCustomEditor:inexsu.drakonRailwayPetriModelChecker.railwayFilePreview",
+    "onCommand:inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram",
+    "onCommand:inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram"
   ],
   "contributes": {
     "customEditors": [
@@ -87,6 +89,47 @@
           }
         ],
         "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram",
+        "title": "Схема ЖД",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram",
+        "title": "ДРАКОН",
+        "icon": "$(graph)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram",
+          "when": "(resourceExtname == .railway || resourceFilename =~ /\\.railway\\.json$/) && !activeCustomEditorId",
+          "group": "navigation"
+        },
+        {
+          "command": "inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram",
+          "when": "(resourceExtname == .drakon || resourceFilename =~ /\\.drakon\\.json$/) && !activeCustomEditorId",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "files.associations": {
+        "*.railway": "json",
+        "*.drakon": "json"
+      }
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "*.railway",
+          "*.railway.json"
+        ],
+        "url": "./schemas/railway.schema.json"
       }
     ]
   },

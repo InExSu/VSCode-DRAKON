@@ -5,7 +5,7 @@ const {parseDiagram, MAX_SIZE} = require('./diagram');
 const {makeHtml} = require('./html');
 const {parse:parseRailway} = require('./railway-graph');
 const {resolveHierarchy,readStandaloneModel} = require('./hierarchy');
-const {decodePng,savePngFile}=require('./png');
+const {createPngSaver}=require('./png');
 const {analyzeLogic}=require('./logic-analysis');
 const {checkModel}=require('./model-check');
 const {projectPetri}=require('./petri-projection');
@@ -22,6 +22,20 @@ function activate(context) {
   const railwayProvider=createRailwayProgrammingProvider(vscode,context.extensionUri);
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview',railwayProvider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('inexsu.drakonRailwayPetriModelChecker.railwayFilePreview',railwayProvider,{supportsMultipleEditorsPerDocument:true,webviewOptions:{retainContextWhenHidden:true}}));
+  async function focusDiagram(target,viewType){
+    const existing=vscode.window.tabGroups.all.find(group=>group.tabs.some(tab=>tab.input?.viewType===viewType&&tab.input.uri?.toString()===target.toString()));
+    await vscode.commands.executeCommand('vscode.openWith',target,viewType,{viewColumn:existing?.viewColumn??vscode.ViewColumn.Active,preview:false});
+  }
+  context.subscriptions.push(vscode.commands.registerCommand('inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram',async uri=>{
+    const target=uri??vscode.window.activeTextEditor?.document.uri,filename=target?.path||target?.fsPath||'';
+    if(!/\.railway(?:\.json)?$/i.test(filename))return;
+    await focusDiagram(target,/\.railway$/i.test(filename)?'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview':'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview');
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram',async uri=>{
+    const target=uri??vscode.window.activeTextEditor?.document.uri,filename=target?.path||target?.fsPath||'';
+    if(!/\.drakon(?:\.json)?$/i.test(filename))return;
+    await focusDiagram(target,'inexsu.drakonRailwayPetriModelChecker.nativePreview');
+  }));
 }
 
 class DrakonPreviewProvider {
@@ -30,7 +44,7 @@ class DrakonPreviewProvider {
     const {webview} = panel;
     const media = vscode.Uri.joinPath(this.extensionUri,'media');
     webview.options = {enableScripts:true,localResourceRoots:[media],enableCommandUris:false};
-    let disposed = false, ready = false, revision = 0, timer, savingPng=false, analysisSnapshot;
+    let disposed = false, ready = false, revision = 0, timer, analysisSnapshot;
     const same = uri => uri.toString() === document.uri.toString();
     const subscriptions = [];
     const related=uri=>document.uri.fsPath&&uri.scheme==='file'&&uri.fsPath&&require('node:path').dirname(uri.fsPath)===require('node:path').dirname(document.uri.fsPath)&&/(?:\.drakon(?:\.json)?|\.dsl|\.model\.json|[\\/]hierarchy\.json)$/.test(uri.fsPath);
@@ -80,25 +94,7 @@ class DrakonPreviewProvider {
         }
       },80);
     };
-    async function exportPng(message){
-      if(!ready||disposed)return;
-      if(savingPng)return;
-      savingPng=true;
-      let result={type:'pngSaved',requestId:message.requestId,ok:false};
-      try{
-        if(!Number.isSafeInteger(message.requestId)||message.requestId<=0||!['diagram','railway'].includes(message.view)||Object.keys(message).some(k=>!['type','requestId','view','data'].includes(k)))throw Error('Недопустимая команда PNG');
-        const bytes=decodePng(message.data);
-        const base=require('node:path').posix.basename(document.uri.path||'diagram').replace(/(?:\.drakon(?:\.json)?|\.dsl)$/i,'');
-        const defaultUri=document.uri.scheme==='file'?vscode.Uri.joinPath(document.uri,'..',base+'-'+message.view+'.png'):undefined;
-        const uri=await vscode.window.showSaveDialog({defaultUri,filters:{PNG:['png']},saveLabel:'Сохранить PNG'});
-        if(!uri||disposed)result.cancelled=true;
-        else{
-          if(uri.scheme!=='file')throw Error('Выберите локальный PNG-файл');
-          await savePngFile(uri.fsPath,bytes);result.ok=true;
-        }
-      }catch(e){result.error=e.message;}
-      finally{savingPng=false;if(!disposed)void Promise.resolve(webview.postMessage(result)).catch(()=>{});}
-    }
+    const exportPng=createPngSaver({vscode,document,webview,views:['diagram','railway'],suffix:/(?:\.drakon(?:\.json)?|\.dsl)$/i,isReady:()=>ready,isDisposed:()=>disposed});
     function analyzeSelected(message){
       // The button selects only a machine already present in the current
       // document snapshot. The message contains no paths, source or code.
@@ -123,9 +119,27 @@ class DrakonPreviewProvider {
       catch(e){report={status:'unsupported',profile:'unknown',title:'Схема',entry:null,nodeCount:0,edgeCount:0,findings:[{level:'unknown',code:'analysis-error',text:'Не удалось завершить анализ: '+String(e.message).slice(0,200),refs:[]}],omitted:0,limitations:['Отсутствие замечаний не доказывает правильность программы.']};}
       if(!disposed&&message.revision===revision)void Promise.resolve(webview.postMessage({type:'logicResult',revision:message.revision,requestId:message.requestId,machine:message.machine,report})).catch(()=>{});
     }
+    async function openNativeSource(message){
+      if(!ready||disposed||!analysisSnapshot||analysisSnapshot.dsl||message.revision!==revision||message.revision!==analysisSnapshot.revision||
+        Object.keys(message).length!==3||!Object.hasOwn(message,'machine'))return;
+      let target=document;
+      if(message.machine!==null){
+        const name=message.machine,h=analysisSnapshot.hierarchy;
+        if(document.uri.scheme!=='file'||typeof name!=='string'||! /^[a-z][a-z0-9_]*$/.test(name)||!h?.machines||!Object.hasOwn(h.machines,name))return;
+        if(name!==h.root){
+          // Only the already resolved native sibling of this validated
+          // hierarchy, never an arbitrary path supplied by the webview.
+          const fs=require('node:fs/promises'),path=require('node:path'),dir=await fs.realpath(path.dirname(document.uri.fsPath)),filename=path.join(dir,name+'.drakon');
+          const stat=await fs.lstat(filename);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>MAX_SIZE||await fs.realpath(filename)!==filename)return;
+          target=await vscode.workspace.openTextDocument(vscode.Uri.file(filename));
+        }
+      }
+      if(!disposed&&message.revision===revision)await vscode.window.showTextDocument(target,{viewColumn:vscode.ViewColumn.Beside,preserveFocus:false,preview:false});
+    }
     subscriptions.push(webview.onDidReceiveMessage(message=>{
       if (message?.type === 'ready') { ready = true; refresh(); }
       else if(message?.type==='savePng')void exportPng(message);
+      else if(message?.type==='openSource')void openNativeSource(message).catch(()=>{});
       else if(message?.type==='analyzeLogic'||message?.type==='projectPetri')analyzeSelected(message);
       // No source writes, execution, URLs, clipboard or arbitrary commands.
     }));

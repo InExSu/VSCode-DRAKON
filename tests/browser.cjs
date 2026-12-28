@@ -95,7 +95,7 @@ async function checkRailwayProgramming(browser,checked){
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.route('**/*',r=>{
    const url=r.request().url();if(url===ORIGIN+'/rp')return r.fulfill({contentType:'text/html',body:view});
-   for(const f of ['railway-programming-engine.js','railway-programming-view.js','railway-programming.css','railway-layout.js'])if(url===ORIGIN+'/media/'+f)return r.fulfill({contentType:f.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,'media',f))});
+   for(const f of ['railway-programming-engine.js','railway-programming-view.js','railway-programming.css','railway-layout.js','railway-raster.js'])if(url===ORIGIN+'/media/'+f)return r.fulfill({contentType:f.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,'media',f))});
    unexpected.push(url);return r.abort();
   });
   await page.addInitScript(()=>{window.hostMessages=[];window.acquireVsCodeApi=()=>({postMessage:m=>hostMessages.push(m)});});
@@ -113,6 +113,32 @@ async function checkRailwayProgramming(browser,checked){
   }
   assert.equal(await page.locator('.rp-track.visited').count(),3);await page.locator('#rp-prev').click();assert.ok(await page.locator('#rp-dispatch').isDisabled());await page.locator('#rp-next').click();
   await page.locator('#rp-check').click();assert.match(await page.locator('#rp-report').textContent(),/^pass.*5 конфигураций/);await page.locator('#rp-clear').click();assert.equal((await evidence()).station,'end');
+  let lastId=0;
+  async function exportRp(){
+   const before=await page.evaluate(()=>hostMessages.length);await page.locator('#rp-png').click();
+   await page.waitForFunction(n=>hostMessages.length===n+1,before);
+   const m=await page.evaluate(()=>hostMessages.at(-1));assert.equal(m.type,'savePng');assert.equal(m.view,'railway-programming');assert.equal(m.requestId,++lastId);
+   const bytes=require('../src/png').decodePng(m.data);
+   const info=await page.evaluate(async data=>{
+    const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})),canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+    const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,colors={};
+    for(let i=0;i<rgba.length;i+=4){const k=rgba[i]+','+rgba[i+1]+','+rgba[i+2];colors[k]=(colors[k]||0)+1;}
+    return {w:canvas.width,h:canvas.height,colors};
+   },m.data);
+   assert.equal(info.w,bytes.readUInt32BE(16));assert.equal(info.h,bytes.readUInt32BE(20));
+   await page.evaluate(id=>window.postMessage({type:'pngSaved',requestId:id,ok:true},'*'),m.requestId-1);assert.ok(await page.locator('#rp-png').isDisabled());
+   await page.evaluate(id=>window.postMessage({type:'pngSaved',requestId:id,ok:true},'*'),m.requestId);
+   await page.waitForFunction(id=>document.querySelector('#rp-png').dataset.exportState==='saved'&&+document.querySelector('#rp-png').dataset.exportId===id,m.requestId);
+   return {bytes,info};
+  }
+  await page.locator('#rp-theme').selectOption('dark');const full=await exportRp();
+  assert.ok(full.info.colors['255,220,108']>10,'current station gold pixels');assert.ok(full.info.colors['114,188,255']>10,'visited blue pixels');
+  assert.ok(full.info.colors['14,26,33']>1000,'dark background');
+  await page.setViewportSize({width:520,height:700});await page.locator('.rp-map').evaluate(e=>{e.scrollLeft=240;e.scrollTop=120;});
+  const scrolled=await exportRp();assert.ok(scrolled.info.w>520&&scrolled.bytes.equals(full.bytes),'full map PNG is independent of viewport scroll');
+  await page.setViewportSize({width:1500,height:900});
+  const preserved=await evidence();await page.locator('#rp-open-source').click();assert.deepEqual(await page.evaluate(()=>hostMessages.at(-1)),{type:'openSource',revision:1});assert.deepEqual(await evidence(),preserved);
+  checked('Railway Programming PNG captures complete current map and state independent of viewport; source button selects same revision');
   checked('Executable railway uses actual dispatcher for moved/blocked events, exact effects, replay, and complete check');
   const modified=JSON.parse(source);modified.tracks.push({id:'bad',from:'reserved',to:'end',on:'skip'});modified.tracks.push({id:'duplicateRoute',from:'reserved',to:'cancelled',on:'paid'});
   await send(2,JSON.stringify(modified));await page.waitForFunction(()=>document.querySelector('#rp-map [data-track="bad"]'));
@@ -125,14 +151,14 @@ async function checkRailwayProgramming(browser,checked){
   const forbidden=page.locator('#rp-findings li').filter({hasText:'forbidden · unpaidFinish'});await forbidden.getByRole('button',{name:'Показать контрпример'}).click();
   assert.equal((await evidence()).station,'depot');assert.deepEqual(await page.locator('.rp-track.witness').evaluateAll(es=>es.map(e=>e.dataset.track)),['reserve','bad']);assert.equal(await page.locator('.rp-station.failure').getAttribute('data-station'),'end');
   await page.locator('#rp-next').click();await page.locator('#rp-next').click();assert.equal((await evidence()).station,'end');assert.equal((await evidence()).data.paid,false);
-  await page.locator('#rp-theme').selectOption('light');
+  await page.locator('#rp-theme').selectOption('light');const witnessPng=await exportRp();assert.ok(witnessPng.info.colors['132,28,175']>10,'witness purple preserved');assert.ok(witnessPng.info.colors['234,241,239']>1000,'light background');
   if(process.env.RP_SCREENSHOT){await page.locator('aside').evaluate(e=>{e.scrollTop=0;});await page.screenshot({path:process.env.RP_SCREENSHOT});}
   await send(3,null,'rp-loading');await page.waitForFunction(()=>document.querySelector('#rp-main').hidden);await send(2,source);assert.ok(await page.locator('#rp-main').isHidden());
   await send(3,source);await page.waitForFunction(()=>!document.querySelector('#rp-main').hidden);assert.equal((await evidence()).station,'depot');assert.equal(await page.locator('.rp-track.witness').count(),0);
   await send(4,'{"version":1,"version":1}');await page.waitForFunction(()=>!document.querySelector('#rp-error').hidden);assert.match(await page.locator('#rp-error').textContent(),/Duplicate JSON key/);
   const hostile=JSON.parse(source);hostile.name='<img src=x onerror=alert(1)>';hostile.stations[0].label='<script>alert(1)</script>';
   await send(5,JSON.stringify(hostile));await page.waitForFunction(()=>document.querySelector('#rp-title').textContent.includes('<img'));assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('#rp-title').textContent(),hostile.name);
-  assert.deepEqual(await page.evaluate(()=>hostMessages),[{type:'ready'}]);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+  assert.deepEqual(await page.evaluate(()=>hostMessages.map(m=>m.type)),['ready','savePng','savePng','openSource','savePng']);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
   checked('Executable railway exact counterexample replay and track IDs, ambiguous red signals, parallel tracks, revision reset, invalid/injection safety and no host writes');
  }finally{await page.close();}
 }
@@ -154,7 +180,7 @@ async function run(){
         '/media/vendor/drakonwidget.js':'media/vendor/drakonwidget.js',
         '/media/preview.js':'media/preview.js',
         '/media/preview.css':'media/preview.css',
-        '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-view.js':'media/railway-view.js','/media/petri.css':'media/petri.css','/media/petri-model.js':'media/petri-model.js','/media/petri-view.js':'media/petri-view.js'
+        '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-raster.js':'media/railway-raster.js','/media/railway-view.js':'media/railway-view.js','/media/petri.css':'media/petri.css','/media/petri-model.js':'media/petri-model.js','/media/petri-view.js':'media/petri-view.js'
       };
       const p=url.startsWith(ORIGIN)?files[url.slice(ORIGIN.length)]:null;
       if (p) return route.fulfill({contentType:p.endsWith('.css')?'text/css':'application/javascript',body:fs.readFileSync(path.join(root,p))});
@@ -478,14 +504,24 @@ async function run(){
     assert.equal(await page.locator('#location').textContent(),'order / fulfillment');
     if(process.env.UNIFIED_SCREENSHOT)await page.screenshot({path:process.env.UNIFIED_SCREENSHOT+'-scheme.png'});
     await page.getByRole('button',{name:'Железная дорога',exact:true}).click();assert.deepEqual(await routes(),edges);
+    // Regression observed in actual VS Code at a 626px editor: 70% → 110%
+    // widened #reset by 8.26px, wrapped the toolbar and invalidated Fit.
+    await page.setViewportSize({width:626,height:747});
+    await page.locator('body').evaluate(e=>{e.style.setProperty('--vscode-font-family','monospace');});
+    await page.getByRole('button',{name:'Вписать',exact:true}).click();
+    const compact=()=>page.evaluate(()=>{const r=s=>{const b=document.querySelector(s).getBoundingClientRect();return [b.width,b.height]};return {bar:r('.toolbar'),map:r('#railway-svg'),button:r('#reset')};});
+    const compactBefore=await compact(),compactFit=await page.locator('#railway-world').getAttribute('transform');
+    await page.locator('#plus').click();await page.locator('#plus').click();assert.deepEqual(await compact(),compactBefore,'zoom digits must not resize the viewport');
+    await page.getByRole('button',{name:'Вписать',exact:true}).click();assert.equal(await page.locator('#railway-world').getAttribute('transform'),compactFit);
+    await page.locator('body').evaluate(e=>e.style.removeProperty('--vscode-font-family'));await page.setViewportSize({width:1360,height:900});
     await page.getByRole('button',{name:'PAYMENT',exact:true}).click();await page.getByRole('button',{name:'Открыть payment →',exact:true}).click();
     assert.match(await page.locator('#railway-title').textContent(),/order \/ fulfillment \/ payment/);
     await page.locator('#plus').click();await page.locator('#plus').click();
-    const zoomBefore=await page.locator('#reset').textContent(),transformBefore=await page.locator('#railway-world').getAttribute('transform');
-    const changed=JSON.parse(fullHierarchy.machines.payment.sourceText);changed.name='Оплата обновлена';
+    const zoomBefore=await page.locator('#reset').textContent(),transformBefore=await page.locator('#railway-world').getAttribute('transform'),heightBefore=await page.locator('#railway-svg').evaluate(e=>e.getBoundingClientRect().height);
+    const changed=JSON.parse(fullHierarchy.machines.payment.sourceText);changed.name='Оплата обновлена · '+'длинная метка '.repeat(20);
     const updated=JSON.parse(JSON.stringify(fullHierarchy));updated.machines.payment.sourceText=JSON.stringify(changed);updated.machines.payment.diagram=parseDiagram(updated.machines.payment.sourceText);updated.machines.payment.graph=parseRailway(updated.machines.payment.sourceText,'.drakon');
     await send({...fullDoc,hierarchy:updated,revision:++rev});await page.waitForFunction(()=>document.querySelector('#railway-title').textContent.includes('Оплата обновлена'));
-    assert.equal(await page.locator('#reset').textContent(),zoomBefore);assert.equal(await page.locator('#railway-world').getAttribute('transform'),transformBefore);
+    assert.equal(await page.locator('#reset').textContent(),zoomBefore);assert.equal(await page.locator('#railway-world').getAttribute('transform'),transformBefore);assert.equal(await page.locator('#railway-svg').evaluate(e=>e.getBoundingClientRect().height),heightBefore,'long changed title must not resize map');
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),updated.machines.payment.sourceText);
     await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===2);assert.match(await page.locator('#location').textContent(),/payment/);
     // A schema generator may renumber insertion IDs without changing the

@@ -3,16 +3,21 @@
  const $=id=>document.getElementById('rp-'+id), api=acquireVsCodeApi(),NS='http://www.w3.org/2000/svg';
  const {parseRailway}=window.RailwayProgramming,{layout,route,polyline,needsArrow,arrowPath,W,H}=window.RailwayLayout;
  const MAX_TRACE=512,CHECK_LIMIT=256,MAX_FINDINGS=40;
- let revision=-1,loaded=false,railway=null,trace=[],at=0,witness=null,report=null,graph=null,geometry=null;
+ let revision=-1,loaded=false,railway=null,trace=[],at=0,witness=null,report=null,graph=null,geometry=null,exporting=false,pngId=0;
  const svg=(tag,attrs={},label)=>{const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;};
  const html=(tag,label)=>{const e=document.createElement(tag);e.textContent=label;return e;};
  const state=()=>at?trace[at-1].next:railway.initial();
+ function updateControls(){$('png').disabled=exporting||!railway;$('open-source').disabled=!loaded;}
+ function finishPng(id,status,text){
+  if(!exporting||id!==pngId)return;
+  exporting=false;$('png').dataset.exportState=status;updateControls();$('status').textContent=text;
+ }
  function reset(clearReport=true){
   trace=[];at=0;witness=null;
   if(clearReport){report=null;$('analysis').hidden=true;$('findings').replaceChildren();}
  }
  function clear(){
-  railway=null;graph=null;geometry=null;reset();$('main').hidden=true;$('map').replaceChildren();$('source').textContent='';$('title').textContent='Railway Programming';$('error').hidden=true;
+  railway=null;graph=null;geometry=null;reset();$('main').hidden=true;$('map').replaceChildren();updateControls();$('title').textContent='Railway Programming';$('error').hidden=true;
  }
  function renderMap(){
   const m=railway.model;
@@ -102,16 +107,27 @@
  $('reset').onclick=()=>{if(railway){reset(false);show();}};
  $('check').onclick=()=>{if(railway)check();};$('clear').onclick=()=>{if(railway){if(witness)reset();else{report=null;$('analysis').hidden=true;$('findings').replaceChildren();}show();}};
  $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;};
+ $('open-source').onclick=()=>{if(!$('open-source').disabled)api.postMessage({type:'openSource',revision});};
+ $('png').onclick=()=>{
+  if($('png').disabled)return;
+  const requestId=++pngId;exporting=true;$('png').dataset.exportId=String(requestId);$('png').dataset.exportState='saving';updateControls();$('status').textContent='Сохранение PNG…';
+  try{
+   const canvas=window.RailwayRaster.exportCanvas($('map'),getComputedStyle(document.body).getPropertyValue('--bg').trim()),data=canvas.toDataURL('image/png');
+   if(!data.startsWith('data:image/png;base64,')||data.length>33554432)throw Error('Изображение слишком большое для PNG');
+   api.postMessage({type:'savePng',requestId,revision,view:'railway-programming',data});
+  }catch(e){finishPng(requestId,'error','PNG: '+e.message);}
+ };
  window.addEventListener('message',({data:m})=>{
+  if(m?.type==='pngSaved'){finishPng(m.requestId,m.ok?'saved':m.cancelled?'cancelled':'error',m.ok?'PNG сохранён':m.cancelled?'Сохранение отменено':'PNG: '+(m.error||'Ошибка сохранения'));return;}
   if(!m||!Number.isSafeInteger(m.revision)||m.revision<revision)return;
   if(m.type==='rp-loading'&&m.revision>revision){revision=m.revision;loaded=false;clear();$('status').textContent='Обновление…';return;}
   if(m.type!=='rp-document'||m.revision===revision&&loaded)return;
   revision=m.revision;loaded=true;clear();
   try{
    if(m.error)throw Error(m.error);railway=parseRailway(m.source);$('title').textContent=railway.model.name;
-   $('source').textContent=m.source;const events=[...new Set(railway.model.tracks.map(t=>t.on))].sort();
+   const events=[...new Set(railway.model.tracks.map(t=>t.on))].sort();
    $('event').replaceChildren(...events.map(e=>{const option=html('option',e);option.value=e;return option;}));
-   renderMap();$('main').hidden=false;show();
+   renderMap();$('main').hidden=false;updateControls();show();
   }catch(e){clear();$('error').hidden=false;$('error').textContent=String(e.message).slice(0,300);$('status').textContent='Модель не поддерживается';}
  });
  api.postMessage({type:'ready'});

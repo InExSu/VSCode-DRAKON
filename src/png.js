@@ -25,13 +25,48 @@ function decodePng(data){
 // Only the file selected in VS Code's Save dialog is passed here.
 // A sibling temp file + rename never follows a final-component symlink
 // or truncates a linked .drakon file. Failure leaves the destination intact.
-async function savePngFile(filename,bytes){
+async function savePngFile(filename,bytes,{replace=true}={}){
   if(typeof filename!=='string'||!path.isAbsolute(filename)||!(/\.png$/i.test(filename)))throw Error('Выберите файл с расширением .png');
   const temp=await fs.mkdtemp(path.join(path.dirname(filename),'.drakon-png-'));
   try{
     const staged=path.join(temp,'image.png');
     await fs.writeFile(staged,bytes,{flag:'wx'});
-    await fs.rename(staged,filename);
+    if(replace)await fs.rename(staged,filename);
+    else await fs.link(staged,filename); // atomic no-clobber on same filesystem
   }finally{await fs.rm(temp,{recursive:true,force:true});}
 }
-module.exports={decodePng,savePngFile};
+// Shared host bridge. The receiver accepts image data and a whitelisted
+// view only; the destination always comes from the user's Save dialog.
+function createPngSaver({vscode,document,webview,views,suffix,isReady,isDisposed,extraKeys=[],accept=()=>true,confirmOverwrite=false}){
+  let saving=false;
+  return async message=>{
+    if(!isReady()||isDisposed()||saving)return;
+    saving=true;const result={type:'pngSaved',requestId:message.requestId,ok:false};
+    try{
+      if(!Number.isSafeInteger(message.requestId)||message.requestId<=0||!views.includes(message.view)||!accept(message)||
+        Object.keys(message).some(k=>!['type','requestId','view','data',...extraKeys].includes(k)))throw Error('Недопустимая команда PNG');
+      const bytes=decodePng(message.data);
+      const base=path.posix.basename(document.uri.path||'diagram').replace(suffix,'');
+      const defaultUri=document.uri.scheme==='file'?vscode.Uri.joinPath(document.uri,'..',base+'-'+message.view+'.png'):undefined;
+      const uri=await vscode.window.showSaveDialog({defaultUri,filters:{PNG:['png']},saveLabel:'Сохранить PNG'});
+      if(!uri||isDisposed()||!accept(message))result.cancelled=true;
+      else{
+        if(uri.scheme!=='file')throw Error('Выберите локальный PNG-файл');
+        let replace=!confirmOverwrite;
+        if(confirmOverwrite){
+          let exists=false;
+          try{await fs.lstat(uri.fsPath);exists=true;}catch(e){if(e.code!=='ENOENT')throw e;}
+          if(exists){
+            const answer=await vscode.window.showWarningMessage('PNG-файл уже существует. Заменить его?',{modal:true},'Заменить');
+            if(answer!=='Заменить'||isDisposed()||!accept(message)){result.cancelled=true;return;}
+            replace=true;
+          }
+        }
+        if(isDisposed()||!accept(message)){result.cancelled=true;return;}
+        await savePngFile(uri.fsPath,bytes,{replace});result.ok=true;
+      }
+    }catch(e){result.error=e.message;}
+    finally{saving=false;if(!isDisposed())void Promise.resolve(webview.postMessage(result)).catch(()=>{});}
+  };
+}
+module.exports={decodePng,savePngFile,createPngSaver};

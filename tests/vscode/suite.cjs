@@ -172,10 +172,21 @@ async function run(){
     await ui.call('json');await until(async()=>await ui.call('source')===childSource,'exact selected child JSON');
     await ui.call('diagram');await until(async()=>await ui.call('hierarchyCount')===1,'native selected child restored');assert.equal(await ui.call('location'),'order / fulfillment');
     await ui.call('railway');assert.deepEqual(await ui.call('railEdges'),edges);
-    const baseZoom=await ui.call('railZoom');await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom');
+    const baseZoom=await ui.call('railZoom'),baseMetrics=await ui.call('railMetrics');await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom'),beforeMetrics=await ui.call('railMetrics');
     const changedChild=JSON.stringify({...JSON.parse(childSource),name:'Схема ребёнка обновлена'});await fs.writeFile(childPath+'.tmp',changedChild);await fs.rename(childPath+'.tmp',childPath);
     await until(async()=>String(await ui.call('railTitle')).includes('Схема ребёнка обновлена'),'child Railway external refresh');
-    assert.deepEqual(await ui.call('railZoom'),beforeZoom);await ui.call('fit');assert.deepEqual(await ui.call('railZoom'),baseZoom);
+    const afterMetrics=await ui.call('railMetrics');assert.deepEqual(await ui.call('railZoom'),beforeZoom);
+    await ui.call('fit');const fitMetrics=await ui.call('railMetrics');
+    console.log('DESKTOP fit geometry '+JSON.stringify({baseMetrics,beforeMetrics,afterMetrics,fitMetrics}));
+    assert.deepEqual(fitMetrics.extent,baseMetrics.extent,'rename must preserve world geometry');
+    {const {w,h}=fitMetrics.svg,{w:ew,h:eh}=fitMetrics.extent;
+    const expectedScale=Math.max(.08,Math.min(1,(w-30)/ew,(h-30)/eh));
+    const expectedX=(w-ew*expectedScale)/2,expectedY=(h-eh*expectedScale)/2;
+    const [,actualX,actualY,actualScale]=fitMetrics.transform.match(/^translate\(([^ ]+) ([^ )]+)\) scale\(([^)]+)\)$/).map(Number);
+    assert.ok(Math.abs(actualScale-expectedScale)<1e-9&&Math.abs(actualX-expectedX)<1e-6&&Math.abs(actualY-expectedY)<1e-6,'fit must center full world at actual viewport geometry');
+    assert.equal(fitMetrics.label,Math.round(expectedScale*100)+'%');
+    if(baseMetrics.svg.w===w&&baseMetrics.svg.h===h)assert.deepEqual(await ui.call('railZoom'),baseZoom,'unchanged viewport must preserve exact original fit');
+    else assert.ok(Math.abs(actualX-expectedX)<1e-6&&Math.abs(actualY-expectedY)<1e-6,'changed viewport must remain centered');}
     await ui.call('json');await until(async()=>await ui.call('source')===changedChild,'updated child source snapshot');
     assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
     console.log('DESKTOP OK same tab Native/Railway/Source, exact child navigation, optimization/restoration, external child refresh');
@@ -200,9 +211,9 @@ async function run(){
     // A previous «PNG сохранён» must not satisfy the next save. Wait for
     // the receipt carrying this operation's ID; the host sends success only
     // after the atomic rename completes, so the file must already exist.
-    async function waitPng(requestId,state,label){
+    async function waitPng(requestId,state,label,statusOp='pngStatus'){
       const receipt=await until(async()=>{
-        const receipt=await ui.call('pngStatus');
+        const receipt=await ui.call(statusOp);
         return receipt.requestId===requestId&&receipt.state!=='saving'&&receipt;
       },label);
       assert.equal(receipt.state,state,receipt.footer);
@@ -314,6 +325,38 @@ async function run(){
     assert.equal((await ui.call('rpState')).value.station,'end');assert.deepEqual((await ui.call('rpState')).value.effects,['completeOrder']);
     await ui.call('rpPrev');assert.equal((await ui.call('rpState')).value.station,'paid');
     assert.match(await ui.call('rpCheck'),/^pass/);assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
+    const rpPng=path.join(work,'executable-railway.png'),cancelRp=await ui.call('rpSavePng',null);
+    await waitPng(cancelRp,'cancelled','Railway Programming PNG cancel','rpPngStatus');
+    const rpPngRequest=await ui.call('rpSavePng',rpPng);await waitPng(rpPngRequest,'saved','Railway Programming full PNG saved','rpPngStatus');await assertPng(rpPng);
+    assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
+    // Real native text editor, not webview simulation; return without edits
+    // must retain the existing trace in its original editor group.
+    const shortUri=vscode.Uri.file(railwayFile);
+    await ui.call('rpOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===shortUri.toString(),'Railway opens actual source editor');
+    assert.equal(vscode.window.activeTextEditor.document.languageId,'json');assert.equal(vscode.window.activeTextEditor.document.getText(),railwaySource);
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram',shortUri);
+    await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonRailwayPetriModelChecker.railwayFilePreview','real return command focuses graph');
+    await ui.call('findRailwayProgramming','Обработка заказа');assert.equal((await ui.call('rpState')).value.station,'paid');
+    await ui.call('rpOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===shortUri.toString(),'reopen native source');
+    const rpEditor=vscode.window.activeTextEditor,rpDocument=rpEditor.document;
+    const replaceAll=async(editor,text)=>{const d=editor.document;assert.ok(await editor.edit(edit=>edit.replace(new vscode.Range(d.positionAt(0),d.positionAt(d.getText().length)),text)));};
+    await replaceAll(rpEditor,'{}');
+    await until(async()=>{const result=await vscode.commands.executeCommand('vscode.executeCompletionItemProvider',shortUri,new vscode.Position(0,1));return result?.items?.some(item=>String(typeof item.label==='string'?item.label:item.label.label).includes('version'));},'native JSON Schema completion offers version');
+    await vscode.commands.executeCommand('undo');await until(()=>rpDocument.getText()===railwaySource,'undo completion probe');
+    const formatEdits=await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider',shortUri,{insertSpaces:true,tabSize:2});assert.ok(Array.isArray(formatEdits)&&formatEdits.length>0,'native JSON formatter provides edits');
+    await replaceAll(rpEditor,railwaySource.replace('"version": 1','"version": 2'));
+    await until(()=>vscode.languages.getDiagnostics(shortUri).some(d=>d.severity===vscode.DiagnosticSeverity.Warning||d.severity===vscode.DiagnosticSeverity.Error),'native JSON schema diagnostics');
+    await until(async()=>/Unsupported railway version/.test(await ui.call('rpError')),'invalid unsaved source reflected in graph');
+    assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
+    await vscode.commands.executeCommand('undo');await until(()=>rpDocument.getText()===railwaySource,'native editor undo restores exact source');
+    const editedRailway=railwaySource.replace('Обработка заказа','Отредактированный заказ');await replaceAll(rpEditor,editedRailway);
+    assert.ok(rpDocument.isDirty);assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram',shortUri);await ui.call('findRailwayProgramming','Отредактированный заказ');
+    assert.equal((await ui.call('rpState')).value.station,'depot');assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource,'unsaved model drives graph without changing disk');
+    await ui.call('rpOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===shortUri.toString(),'reopen same dirty Railway document');
+    assert.equal(vscode.window.activeTextEditor.document,rpDocument);assert.ok(rpDocument.isDirty);assert.equal(rpDocument.getText(),editedRailway);assert.ok(await rpDocument.save());assert.equal(await fs.readFile(railwayFile,'utf8'),editedRailway);
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram',shortUri);await ui.call('findRailwayProgramming','Отредактированный заказ');assert.equal((await ui.call('rpState')).value.station,'depot');
+
     const changedRailway=railwaySource.replace('Обработка заказа','Новое железнодорожное задание');await fs.writeFile(railwayFile+'.tmp',changedRailway);await fs.rename(railwayFile+'.tmp',railwayFile);
     await ui.call('findRailwayProgramming','Новое железнодорожное задание');assert.equal((await ui.call('rpState')).value.station,'depot');
     const shortRailwayUri=vscode.Uri.file(railwayFile);
@@ -329,12 +372,30 @@ async function run(){
     await vscode.commands.executeCommand('vscode.openWith',legacyUri,'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview');
     await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview','legacy Railway optional custom editor');
     await ui.call('findRailwayProgramming','Обработка заказа');await ui.call('rpEvent','reserve');assert.equal((await ui.call('rpState')).value.station,'reserved');
+    await ui.call('rpOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===legacyUri.toString(),'legacy source native editor');assert.equal(vscode.window.activeTextEditor.document.languageId,'json');assert.equal(vscode.window.activeTextEditor.document.getText(),railwaySource);
     const genericJsonUri=vscode.Uri.file(path.join(work,'ordinary.json'));await fs.writeFile(genericJsonUri.fsPath,railwaySource);
     await vscode.commands.executeCommand('vscode.open',genericJsonUri);
     await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===genericJsonUri.toString()&&vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputText,'ordinary JSON stays text even with Railway model content');
     assert.equal(vscode.window.activeTextEditor.document.getText(),railwaySource);
     assert.equal(await fs.readFile(legacyRailwayFile,'utf8'),railwaySource);
-    console.log('DESKTOP OK Railway short .railway default, legacy text/optional editor, ordinary JSON text, real event and replay, successful check, unchanged source and revision reset');
+    const editDrakonUri=vscode.Uri.file(path.join(work,'editable.drakon')),editDrakonSource=JSON.stringify({...JSON.parse(await fs.readFile(path.join(ext.extensionPath,'tests/fixtures/minimal.drakon'),'utf8')),name:'Редактируемый ДРАКОН'});
+    await fs.writeFile(editDrakonUri.fsPath,editDrakonSource);await vscode.commands.executeCommand('vscode.open',editDrakonUri);await ui.call('findNative','Редактируемый ДРАКОН');
+    await ui.call('nativeOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===editDrakonUri.toString(),'DRАKON source opens actual JSON editor');
+    const drakonEditor=vscode.window.activeTextEditor,drakonDocument=drakonEditor.document;assert.equal(drakonDocument.languageId,'json');assert.equal(drakonDocument.getText(),editDrakonSource);
+    await replaceAll(drakonEditor,'{');await until(()=>vscode.languages.getDiagnostics(editDrakonUri).some(d=>d.severity===vscode.DiagnosticSeverity.Error),'native JSON syntax diagnostics for .drakon');
+    await until(async()=>/не может быть показана/.test(await ui.call('message')),'invalid .drakon buffer reflected in graph');assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editDrakonSource);
+    await vscode.commands.executeCommand('undo');await until(()=>drakonDocument.getText()===editDrakonSource,'native DRAKON undo restores source');
+    const editedDrakon=editDrakonSource.replace('Редактируемый ДРАКОН','Обновлённый ДРАКОН');await replaceAll(drakonEditor,editedDrakon);
+    assert.ok(drakonDocument.isDirty);assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editDrakonSource);
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram',editDrakonUri);await ui.call('findNative','Обновлённый ДРАКОН');
+    assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editDrakonSource,'unsaved native JSON drives graph without changing disk');
+    await ui.call('nativeOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===editDrakonUri.toString(),'reopen same dirty DRAKON document');
+    assert.equal(vscode.window.activeTextEditor.document,drakonDocument);assert.ok(drakonDocument.isDirty);assert.equal(drakonDocument.getText(),editedDrakon);assert.ok(await drakonDocument.save());
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram',editDrakonUri);await ui.call('findNative','Обновлённый ДРАКОН');assert.equal(await fs.readFile(editDrakonUri.fsPath,'utf8'),editedDrakon);
+    const legacyDrakonUri=vscode.Uri.file(path.join(work,'legacy.drakon.json'));
+    await fs.writeFile(legacyDrakonUri.fsPath,editDrakonSource.replace('Редактируемый ДРАКОН','Старый формат ДРАКОН'));await vscode.commands.executeCommand('vscode.open',legacyDrakonUri);await ui.call('findNative','Старый формат ДРАКОН');
+    await ui.call('nativeOpenSource');await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===legacyDrakonUri.toString(),'legacy .drakon.json opens standard JSON editor');assert.equal(vscode.window.activeTextEditor.document.languageId,'json');
+    console.log('DESKTOP OK Railway short/legacy and ordinary JSON association; full PNG, native JSON source, schema diagnostics, undo/save and graph refresh for Railway and DRAKON');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally { ui.dispose(); }
 }

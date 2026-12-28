@@ -3,7 +3,7 @@
 #railway-panel[hidden]{display:none}
 body[data-diagram-theme="light"] #railway-panel{--bg:#eaf1ef;--panel:#f9fcfa;--ink:#183c3d;--muted:#465e62;--rail:#49717a;--accent:#167f77;--gold:#8b5511;--call:#624ab0;--terminal:#26704c;--grid:#cfdddb}
 #railway-panel .railway-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--rail)}
-#railway-title{flex:1;min-width:120px;overflow-wrap:anywhere}
+#railway-title{flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #railway-panel .railway-main{min-height:0;display:flex;flex:1}
 #railway-panel .railway-map{flex:1;min-width:0;position:relative;overflow:hidden;background-color:var(--bg);background-image:radial-gradient(var(--grid) 1px,transparent 1px);background-size:20px 20px}
 #railway-svg{width:100%;height:100%;touch-action:none;display:block;cursor:grab}

@@ -13,9 +13,9 @@ const runtime = [
   'package.json','src/diagram.js','src/extension.js','src/html.js','src/hierarchy.js','src/png.js','src/logic-analysis.js','src/model-check.js','src/petri-projection.js','src/petri-preview.js','media/petri-model.js','media/petri-view.js','media/petri.css',
   'media/preview.js','media/preview.css','media/vendor/drakonwidget.js',
   'src/railway-programming-preview.js','media/railway-programming-engine.js','media/railway-programming-view.js','media/railway-programming.css','railway-programming/LICENSE','railway-programming/NOTICE.md',
-  'src/railway-graph.js','media/railway-layout.js','media/railway-view.js','media/railway.css','media/railway-LICENSE.txt','media/railway-NOTICE.md',
+  'src/railway-graph.js','media/railway-layout.js','media/railway-raster.js','media/railway-view.js','media/railway.css','media/railway-LICENSE.txt','media/railway-NOTICE.md',
   'media/vendor/NOTICE.md','media/vendor/UNLICENSE',
-  'assets/drakon-hero.png','assets/icon.png','assets/NOTICE.md'
+  'assets/drakon-hero.png','assets/icon.png','assets/NOTICE.md','schemas/railway.schema.json'
 ];
 const sourceFor = new Map(runtime.map(name=>['extension/'+name,name]));
 sourceFor.set('extension/LICENSE.txt','LICENSE');
@@ -91,7 +91,9 @@ function validateEntries(entries) {
   assert.deepEqual(m.contributes.customEditors[2],{viewType:'inexsu.drakonRailwayPetriModelChecker.petriPreview',displayName:'DRAKON Preview — Сеть Петри',selector:[{filenamePattern:'*.petri.json'}],priority:'option'});
   assert.deepEqual(m.contributes.customEditors[3],{viewType:'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview',displayName:'DRAKON Preview — Railway Programming',selector:[{filenamePattern:'*.railway.json'}],priority:'option'});
   assert.deepEqual(m.contributes.customEditors[4],{viewType:'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview',displayName:'DRAKON Preview — Railway Programming',selector:[{filenamePattern:'*.railway'}],priority:'default'});
-  assert.deepEqual(m.activationEvents,m.contributes.customEditors.map(e=>'onCustomEditor:'+e.viewType),'Activation events must exactly match the five view types');
+  assert.deepEqual(m.activationEvents,[...m.contributes.customEditors.map(e=>'onCustomEditor:'+e.viewType),'onCommand:inexsu.drakonRailwayPetriModelChecker.openRailwayDiagram','onCommand:inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram'],'Activation events must exactly match five editors and scoped return commands');
+  assert.deepEqual(m.contributes.configurationDefaults,{'files.associations':{'*.railway':'json','*.drakon':'json'}});
+  assert.deepEqual(m.contributes.jsonValidation,[{fileMatch:['*.railway','*.railway.json'],url:'./schemas/railway.schema.json'}]);
   assert.equal(new Set(m.contributes.customEditors.map(e=>e.viewType)).size,5);
   assert.equal(m.license,'MIT');
   assert.equal(m.icon,'assets/icon.png');
