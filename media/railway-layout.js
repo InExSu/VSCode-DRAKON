@@ -80,6 +80,7 @@
  }
  function route(a,b,index,geometry,wrapped){
   if(!a||!b)return null;
+  if(geometry.routes)return geometry.routes[index];
   if(!wrapped){
    const endX=b.x,startX=a.x+W,mid=(startX+endX)/2,back=b.x<=a.x,off=45+(index%4)*9;
    return {d:back?'M'+(a.x+80)+' '+(a.y+H)+' V'+(a.y+H+off)+' H'+(b.x-22)+' V'+(b.y+25)+' H'+endX:'M'+startX+' '+(a.y+25)+' C'+mid+' '+(a.y+25)+' '+mid+' '+(b.y+25)+' '+endX+' '+(b.y+25),labelX:back?b.x-22:mid,labelY:back?a.y+50+off:(a.y+b.y)/2+14};
@@ -209,6 +210,57 @@
   }
   return {crossings,overlap:Math.round(overlap*100)/100,stations,labels,bends,length:Math.round(length)};
  }
+ // Connected acyclic structural flows only: lay converging nodes after
+ // all predecessors. Reserve virtual rows for long tracks, not new states.
+ // A bounded layered pass avoids forcing a common destination near the
+ // first incoming edge and drawing all longer routes backwards over it.
+ function layeredFlow(graph,original){
+  if(graph.profile!=='flow'||graph.entry.length!==1||graph.nodes.length>64||graph.edges.length>96||original.declaredRanks.size!==graph.nodes.length)return null;
+  const rank=new Map(graph.nodes.map(n=>[n.id,0])),incoming=new Map(graph.nodes.map(n=>[n.id,0])),out=new Map(graph.nodes.map(n=>[n.id,[]]));
+  for(const [i,e] of graph.edges.entries()){incoming.set(e.to,incoming.get(e.to)+1);out.get(e.from).push({to:e.to,i});}
+  const queue=graph.nodes.filter(n=>incoming.get(n.id)===0).map(n=>n.id);
+  for(let i=0;i<queue.length;i++){const u=queue[i];for(const {to} of out.get(u)){rank.set(to,Math.max(rank.get(to),rank.get(u)+1));incoming.set(to,incoming.get(to)-1);if(!incoming.get(to))queue.push(to);}}
+  if(queue.length!==graph.nodes.length)return null;
+  const cols=Array.from({length:Math.max(...rank.values())+1},()=>[]),neighbors=new Map(),chains=[];
+  const add=(key,r)=>{cols[r].push(key);neighbors.set(key,{left:[],right:[]});};
+  for(const n of graph.nodes)add(n.id,rank.get(n.id));
+  let virtual=0;
+  for(const e of graph.edges){
+   const chain=[e.from];for(let r=rank.get(e.from)+1;r<rank.get(e.to);r++){if(++virtual>128)return null;const key=Symbol();add(key,r);chain.push(key);}
+   chain.push(e.to);chains.push(chain);
+   for(let i=1;i<chain.length;i++){neighbors.get(chain[i-1]).right.push(chain[i]);neighbors.get(chain[i]).left.push(chain[i-1]);}
+  }
+  const rowMap=()=>new Map(cols.flatMap(col=>col.map((key,row)=>[key,row])));
+  const inversions=()=>{let score=0;const rows=rowMap();for(let r=0;r+1<cols.length;r++){const links=cols[r].flatMap(a=>neighbors.get(a).right.map(b=>[rows.get(a),rows.get(b)]));for(let i=0;i<links.length;i++)for(let j=0;j<i;j++)if((links[i][0]-links[j][0])*(links[i][1]-links[j][1])<0)score++;}return score;};
+  let best=cols.map(c=>c.slice()),score=inversions();
+  for(let pass=0;pass<6;pass++){
+   const reverse=pass%2===1;
+   for(const r of reverse?[...cols.keys()].reverse():[...cols.keys()]){
+    const row=rowMap(),side=reverse?'right':'left',bary=k=>neighbors.get(k)[side].length?neighbors.get(k)[side].reduce((sum,n)=>sum+row.get(n),0)/neighbors.get(k)[side].length:row.get(k);
+    cols[r].sort((a,b)=>bary(a)-bary(b)||row.get(a)-row.get(b));
+   }
+   const current=inversions();if(current<score){score=current;best=cols.map(c=>c.slice());}
+  }
+  for(const [i,col] of best.entries())cols[i].splice(0,cols[i].length,...col);
+  for(let pass=0;pass<2;pass++)for(const col of cols)for(let i=0;i+1<col.length;i++){[col[i],col[i+1]]=[col[i+1],col[i]];const current=inversions();if(current<score)score=current;else [col[i],col[i+1]]=[col[i+1],col[i]];}
+  const all=new Map(),positions=new Map();
+  for(const [r,col] of cols.entries())for(const [row,key] of col.entries()){const p={x:M+r*PX,y:90+row*PY,rank:r,row,band:0,dir:1};all.set(key,p);if(typeof key!=='symbol')positions.set(key,p);}
+  const ports=(side)=>{
+   const groups=new Map(),offsets=new Map();
+   for(const [i,chain] of chains.entries()){const key=side==='start'?chain[0]:chain.at(-1),near=side==='start'?chain[1]:chain.at(-2);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({i,y:all.get(near).y});}
+   for(const list of groups.values()){list.sort((a,b)=>a.y-b.y||a.i-b.i);const spacing=Math.min(18,(H-12)/Math.max(1,list.length-1));for(const [j,{i}] of list.entries())offsets.set(i,(j-(list.length-1)/2)*spacing);}
+   return offsets;
+  };
+  const start=ports('start'),end=ports('end');
+  const routes=chains.map((chain,i)=>{
+   const a=all.get(chain[0]),b=all.get(chain.at(-1)),anchors=[[a.x+W,a.y+H/2+start.get(i)],...chain.slice(1,-1).map(key=>{const p=all.get(key);return [p.x+W/2,p.y+H/2];}),[b.x,b.y+H/2+end.get(i)]];
+   const fmt=p=>p.map(n=>+n.toFixed(3)).join(' ');let d='M'+fmt(anchors[0]);
+   for(let j=1;j<anchors.length;j++){const u=anchors[j-1],v=anchors[j],mid=(u[0]+v[0])/2;d+=u[1]===v[1]?' H'+v[0]:' C'+fmt([mid,u[1]])+' '+fmt([mid,v[1]])+' '+fmt(v);}
+   const [u,v]=anchors;return {d,labelX:(u[0]+v[0])/2,labelY:(u[1]+v[1])/2-10};
+  });
+  const columns=cols.length,extent={w:Math.max(390,2*M+(columns-1)*PX+W),h:Math.max(260,180+Math.max(...cols.map(c=>c.length))*PY)};
+  return {...original,positions,routes,extent,columns,maxColumns:columns,bands:1,left:M,right:M+(columns-1)*PX+W};
+ }
  // Preserve ranks, bands, direction and every edge. Explore bounded
  // deterministic row orders only; accept strictly fewer geometric crossings
  // with no extra overlapping track, station or label obstruction.
@@ -238,6 +290,12 @@
   }
   // Adjacent swaps from the best available order, no random or global search.
   for(const rank of [...groups.keys()].sort((a,b)=>a-b)){for(let i=0;i<groups.get(rank).length-1&&budget>0;i++){const order=clone(bestOrder),ids=order.get(rank);[ids[i],ids[i+1]]=[ids[i+1],ids[i]];attempt(order);}}
+  // The enhanced DAG candidate is deliberately limited to straight layout;
+  // Snake capacity/gutters and cyclic/mode graphs retain prior guarantees.
+  if(!wrapped){
+   const candidate=layeredFlow(graph,original);
+   if(candidate){const m=measure(graph,candidate,false);if(m.crossings<=after.crossings&&m.overlap<=after.overlap&&m.stations<=after.stations&&m.labels<=after.labels&&better(m,after)){best=candidate;after=m;}}
+  }
   return {geometry:best,before,after,reason:best===original?'unchanged':'improved'};
  }
  return {layout,route,measure,optimize,polyline,needsArrow,arrowPath,W,H,PX,PY,LANE_GAP};
