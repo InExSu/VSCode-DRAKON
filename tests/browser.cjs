@@ -146,6 +146,12 @@ async function checkRailwayProgramming(browser,checked){
   assert.equal((await evidence()).station,'depot');await event('reserve');
   assert.equal(await page.locator('[data-track="paid"]').getAttribute('data-signal'),'ambiguous');assert.equal(await page.locator('[data-track="duplicateRoute"]').getAttribute('data-signal'),'ambiguous');
   assert.notEqual(await page.locator('[data-track="duplicateRoute"] path').first().getAttribute('d'),await page.locator('[data-track="cancelReserved"] path').first().getAttribute('d'));
+  // Check actual SVG bounding rectangles, not a text-width heuristic.
+  const collisions=await page.locator('#rp-map').evaluate(map=>{
+   const stations=[...map.querySelectorAll('.rp-station > rect')].map(e=>e.getBoundingClientRect()),labels=[...map.querySelectorAll('.rp-label,.rp-symbol:not(.rp-station .rp-symbol),.rp-signal')];
+   const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+   return labels.filter(e=>stations.some(r=>overlaps(r,e.getBoundingClientRect()))).map(e=>[e.closest('[data-track]')?.dataset.track,e.textContent,e.getAttribute('data-symbol')]);
+  });assert.deepEqual(collisions,[],'real glyphs, signals and labels clear station bodies');
   if(process.env.RP_SIGNAL_SCREENSHOT)await page.screenshot({path:process.env.RP_SIGNAL_SCREENSHOT});
   await event('paid');assert.match(await page.locator('#rp-step').textContent(),/ambiguous/);assert.equal((await evidence()).station,'reserved');assert.deepEqual((await evidence()).effects,[]);
   await page.locator('#rp-check').click();assert.match(await page.locator('#rp-report').textContent(),/^violation/);
