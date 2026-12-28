@@ -340,7 +340,7 @@ async function run(){
     const rpSvg=path.join(work,'executable-railway.svg'),cancelSvg=await ui.call('rpSaveSvg',null);
     await waitPng(cancelSvg,'cancelled','Railway SVG cancel','rpSvgStatus');
     const svgRequest=await ui.call('rpSaveSvg',rpSvg);await waitPng(svgRequest,'saved','Railway full SVG saved','rpSvgStatus');
-    const exportedSvg=await fs.readFile(rpSvg,'utf8');assert.match(exportedSvg,/<svg xmlns=/);assert.match(exportedSvg,/data-guarded="true"/);assert.match(exportedSvg,/rp-station station current" data-station="paid"/);assert.ok(!exportedSvg.includes('<script'));
+    const exportedSvg=await fs.readFile(rpSvg,'utf8').catch(async e=>{throw Error('Requested SVG absent after matching saved receipt: '+e.message+'; files: '+JSON.stringify(await fs.readdir(work)));});assert.match(exportedSvg,/<svg xmlns=/);assert.match(exportedSvg,/data-guarded="true"/);assert.match(exportedSvg,/rp-station station current" data-station="paid"/);assert.ok(!exportedSvg.includes('<script'));
     assert.equal(await fs.readFile(railwayFile,'utf8'),railwaySource);
     // Real native text editor, not webview simulation; return without edits
     // must retain the existing trace in its original editor group.
