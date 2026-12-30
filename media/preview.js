@@ -41,7 +41,7 @@
     return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
   }
   const config = {
-    canSelect:false, allowResize:false, canvasIcons:true, textFormat:'plain',
+    canSelect:false, allowResize:false, canvasIcons:true, textFormat:'plain', compactSkewers:true,
     yes:'Да', no:'Нет', end:'Конец', exit:'Выход', branch:'Ветка',
     startEditContent(){}, showContextMenu(){},
     getCursorForItem(primitive){hoveredId=primitive?.type==='header'?null:primitive?.id;return rootToggles.has(String(primitive?.id))?'pointer':'grab';},

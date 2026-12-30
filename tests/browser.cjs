@@ -380,6 +380,40 @@ async function run(){
     await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#area canvas'));
     checked('Legacy branch-zero title, formatted labels and structural railway render without HTML execution');
+    // Compare the unmodified upstream width rule and the opt-in rule with the
+    // actual vendored renderer. Measured boxes, token positions and topology,
+    // not screenshot similarity, are the acceptance conditions.
+    async function layoutProbe(diagram,compact){
+      return page.evaluate(async({data,compact})=>{
+        const {preview,...doc}=data,host=document.createElement('div');host.style.position='absolute';host.style.left='-10000px';document.body.append(host);
+        try{
+          const w=createDrakonWidget();host.append(w.render(1360,900,{canSelect:false,allowResize:false,canvasIcons:true,textFormat:'plain',compactSkewers:compact}));
+          await w.setDiagram('width-test',doc,{stop(){},pushEdit(){}},false);
+          const nodes=Object.values(w.visuals.nodes),aligned=nodes.filter(n=>Object.hasOwn(w.visuals.config.alignedNodes,n.type)&&n.content&&n.skewer);
+          const tokens=b=>b?.lines.flatMap(l=>l.tokens.filter(t=>t.type!=='space').map(t=>t.text))||[];
+          const flows=n=>[n.flowBlock,n.topFlowBlock,n.bottomFlowBlock].filter(Boolean);
+          const png=w.exportCanvas(10000);
+          const boxes=aligned.map(n=>({id:n.id,skewer:n.skewer.id,width:n.w*2,x:n.x,y:n.y,h:n.h*2,within:flows(n).every(b=>b.lines.every(l=>l.left>=-0.01&&l.left+l.width<=n.w*2+0.01)),tokens:flows(n).flatMap(tokens)}));
+          return {width:w.getDiagramBox().width,png:[png.width,png.height],boxes,
+              nodes:nodes.map(n=>[n.id,n.type,n.content]),edges:Object.values(w.visuals.edges).map(e=>[e.id,e.head?.id,e.tail?.id])};
+        }finally{host.remove();}
+      },{data:diagram,compact});
+    }
+    const shortDiagram=parseDiagram(fixture('silhouette'));
+    const looseWidth=await layoutProbe(shortDiagram,false),tightWidth=await layoutProbe(shortDiagram,true);
+    assert.ok(tightWidth.width<looseWidth.width*.8,'compact silhouette is materially narrower');
+    assert.deepEqual(tightWidth.nodes,looseWidth.nodes);assert.deepEqual(tightWidth.edges,looseWidth.edges);
+    assert.deepEqual(tightWidth.boxes.map(n=>[n.id,n.tokens]),looseWidth.boxes.map(n=>[n.id,n.tokens]));
+    assert.ok(tightWidth.boxes.every(n=>n.within&&n.width>=100&&n.width<=400));
+    for(const s of new Set(tightWidth.boxes.map(n=>n.skewer))){
+      const lane=tightWidth.boxes.filter(n=>n.skewer===s);assert.equal(new Set(lane.map(n=>n.width)).size,1);assert.equal(new Set(lane.map(n=>n.x)).size,1);
+    }
+    assert.ok(new Set(tightWidth.boxes.map(n=>n.width)).size>1,'different lanes fit their own longest label');
+    const wrapped=JSON.parse(fixture('silhouette'));wrapped.items['10'].content='Длинная подпись с переносами '.repeat(20).trim();
+    const wrapOld=await layoutProbe(parseDiagram(JSON.stringify(wrapped)),false),wrapNew=await layoutProbe(parseDiagram(JSON.stringify(wrapped)),true);
+    assert.deepEqual(wrapNew.nodes,wrapOld.nodes);assert.deepEqual(wrapNew.edges,wrapOld.edges);assert.deepEqual(wrapNew.boxes.map(n=>n.tokens),wrapOld.boxes.map(n=>n.tokens));
+    assert.ok(wrapNew.boxes.every(n=>n.within&&n.width<=400),'ordinary wrapped text stays inside capped icons');
+    checked('Measured per-skewer widths, same source and visual edges, alignment, all text and wrapping');
     for(const f of heads) await show(f,fixture(f));
     assert.ok(await page.locator('#warning').isHidden());
     assert.ok(await page.locator('#notes').isHidden());
@@ -480,10 +514,15 @@ async function run(){
     await page.waitForTimeout(200);
     const drag=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     assert.notEqual(home,drag); checked('Drag pans in read-only mode');
+    // A compact diagram can already fit a wide editor; force a narrow
+    // viewport so this still tests a real reduction in zoom.
+    const fitViewport=page.viewportSize();await page.setViewportSize({width:540,height:650});
+    await page.waitForFunction(()=>document.querySelector('#area canvas').width<=540);
     await page.getByRole('button',{name:'Вписать',exact:true}).click();
     await page.waitForFunction(()=>parseInt(document.querySelector('#reset').textContent,10)<100);
     assert.ok(parseInt(await page.locator('#reset').textContent(),10)>=25);
     await page.locator('#reset').click();await page.waitForFunction(()=>document.querySelector('#reset').textContent==='100%');
+    await page.setViewportSize(fitViewport);
     checked('Common Fit uses native diagram bounds and retains Home and 100% reset');
 
     const compatible=JSON.parse(fixture('minimal'));delete compatible.type;delete compatible.items['2'];compatible.name='Совместимый JSON';
@@ -722,7 +761,9 @@ async function run(){
     const native=await exportPng('diagram');
     await page.locator('#plus').click();
     const nativeZoomed=await exportPng('diagram');assert.ok(nativeZoomed.bytes.equals(native.bytes),'same complete native diagram bytes at another zoom');
-    assert.deepEqual(native.info.background,[245,246,248,255]);assert.ok(native.info.w>700);
+    assert.deepEqual(native.info.background,[245,246,248,255]);
+    const compactPngSize=await layoutProbe(neutralDiagram,true),oldPngSize=await layoutProbe(neutralDiagram,false);
+    assert.deepEqual([native.info.w,native.info.h],compactPngSize.png,'PNG uses measured compact layout');assert.ok(native.info.w<oldPngSize.png[0]);
     assert.ok(await page.locator('#json-view').isHidden());assert.ok(!await save.isDisabled());
     await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
     await page.waitForFunction(n=>document.querySelectorAll('#railway-world .node').length===n,neutralGraph.nodes.length);

@@ -73,8 +73,8 @@ function validateEntries(entries) {
   assert.ok(included===readme || included===readmeWithAbsoluteLinks(readme),
     'README differs beyond the allowed relative link rewrite.');
   assert.equal(sha256(entries.get('extension/media/vendor/drakonwidget.js')),
-    '73ddeaa3759362bed5148767a4b2132594b380ce4401c854e8037e4a6663d2b7',
-    'Pinned DrakonWidget bytes changed');
+    'bb09b3a41cd45af1a5edb229cce8a57ebaf02e298f51437bf39766cb09a73a85',
+    'Pinned DrakonWidget derivative bytes changed');
   const m = JSON.parse(entries.get('extension/package.json').toString('utf8'));
   assert.equal(m.name,'vscode-drakon-railway-petri-model-checker');
   assert.equal(m.displayName,'DRAKON Railway, Petri & Model Checker');

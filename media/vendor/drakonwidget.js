@@ -20282,7 +20282,8 @@ function setSameWidth(visuals, skewer) {
             margin = getBranchMargin(node);
         }
     }
-    width = config.maxWidth / 2;
+    // Local preview opt-in: keep the measured maximum width of this skewer.
+    width = config.compactSkewers ? Math.min(config.maxWidth / 2, Math.max(makeHalfSize(config, config.minWidth), width)) : config.maxWidth / 2;
     skewer.boundary = width;
     _collection_1758 = skewer.nodes;
     for (node of _collection_1758) {
