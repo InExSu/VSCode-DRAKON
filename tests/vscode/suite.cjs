@@ -66,6 +66,17 @@ async function run(){
   await fs.writeFile(pathname,before);
   await fs.writeFile(alternate.fsPath,text('Другой формат'));
   const ui=driver();
+  async function checkNativeSource(root,target,source,title){
+    assert.deepEqual(await ui.call('nativeSourceControls'),{duplicate:false,editor:true});
+    await ui.call('nativeOpenSource');
+    await until(()=>vscode.window.activeTextEditor?.document.uri.toString()===target.toString(),'native source editor opens exact file');
+    assert.equal(vscode.window.activeTextEditor.document.getText(),source);
+    assert.equal(vscode.window.activeTextEditor.document.languageId,'json');
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await vscode.commands.executeCommand('inexsu.drakonRailwayPetriModelChecker.openDrakonDiagram',root);
+    await activePreview(root);await ui.call('findNative',title);
+    assert.ok(!await ui.call('sourceVisible'));
+  }
   try {
     console.log('DESKTOP runtime host Node '+process.versions.node+'; driver Node '+await ui.call('connect',port));
     await vscode.commands.executeCommand('vscode.open',uri);
@@ -75,8 +86,7 @@ async function run(){
     await until(()=>ui.call('hasCanvas'),'actual rendered canvas');
     const initialCanvas=await ui.call('canvas');
     assert.ok(initialCanvas.length>10000,'nonempty canvas');
-    await ui.call('json');
-    await until(async()=>await ui.call('sourceVisible')&&await ui.call('source')===before,'exact source visible in JSON tab');
+    await checkNativeSource(uri,uri,before,'Первый вид');
     assert.equal(await fs.readFile(pathname,'utf8'),before,'viewer did not write file');
     await ui.call('diagram');
     await until(async()=>!await ui.call('sourceVisible'),'diagram reopened');
@@ -109,7 +119,7 @@ async function run(){
     const newer=text('Новый внешний файл');
     await atomicReplace(newer);
     await sleep(600);
-    await ui.call('json');
+    assert.deepEqual(await ui.call('nativeSourceControls'),{duplicate:false,editor:true});
     await until(async()=>await ui.call('source')===dirty,'dirty buffer wins over disk');
     assert.equal(await fs.readFile(pathname,'utf8'),newer,'external file unmodified by viewer');
     assert.ok(document.isDirty);
@@ -126,7 +136,7 @@ async function run(){
     await revert;
     await until(()=>document.getText()===newer,'reverted source');
     await ui.call('find','Новый внешний файл');
-    await until(async()=>await ui.call('source')===newer,'JSON shows new file after revert');
+    await until(async()=>await ui.call('source')===newer,'preview snapshot shows new file after revert');
     await ui.call('diagram');
     assert.equal(await fs.readFile(pathname,'utf8'),newer);
     console.log('DESKTOP OK revert restores current disk content and visibly refreshes');
@@ -170,7 +180,7 @@ async function run(){
     assert.deepEqual((await ui.call('railEdges')).map(e=>e.slice(0,3)),edges.map(e=>e.slice(0,3)));
     await ui.call('railPress','Исходный вид');assert.deepEqual(await ui.call('railEdges'),edges);
     const childPath=path.join(hierarchyDir,'fulfillment.drakon'),childSource=await fs.readFile(childPath,'utf8');
-    await ui.call('json');await until(async()=>await ui.call('source')===childSource,'exact selected child JSON');
+    await checkNativeSource(hierarchyUri,vscode.Uri.file(childPath),childSource,'Управление заказом');
     await ui.call('diagram');await until(async()=>await ui.call('hierarchyCount')===1,'native selected child restored');assert.equal(await ui.call('location'),'order / fulfillment');
     await ui.call('railway');assert.deepEqual(await ui.call('railEdges'),edges);
     const baseZoom=await ui.call('railZoom'),baseMetrics=await ui.call('railMetrics');await ui.call('zoomPlus');await ui.call('zoomPlus');const beforeZoom=await ui.call('railZoom'),beforeMetrics=await ui.call('railMetrics');
@@ -188,9 +198,9 @@ async function run(){
     assert.equal(fitMetrics.label,Math.round(expectedScale*100)+'%');
     if(baseMetrics.svg.w===w&&baseMetrics.svg.h===h)assert.deepEqual(await ui.call('railZoom'),baseZoom,'unchanged viewport must preserve exact original fit');
     else assert.ok(Math.abs(actualX-expectedX)<1e-6&&Math.abs(actualY-expectedY)<1e-6,'changed viewport must remain centered');}
-    await ui.call('json');await until(async()=>await ui.call('source')===changedChild,'updated child source snapshot');
+    await checkNativeSource(hierarchyUri,vscode.Uri.file(childPath),changedChild,'Управление заказом');
     assert.equal(await fs.readFile(hierarchyUri.fsPath,'utf8'),originalHierarchy);
-    console.log('DESKTOP OK same tab Native/Railway/Source, exact child navigation, optimization/restoration, external child refresh');
+    console.log('DESKTOP OK Native/Railway and actual source editor, exact child navigation, optimization/restoration, external child refresh');
     const file=path.join(hierarchyDir,'order.dsl'),dsl=await fs.readFile(file,'utf8'),dslUri=vscode.Uri.file(file);
     await vscode.commands.executeCommand('vscode.openWith',dslUri,'inexsu.drakonRailwayPetriModelChecker.dslPreview');
     await until(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input?.viewType==='inexsu.drakonRailwayPetriModelChecker.dslPreview','optional DSL custom editor');
