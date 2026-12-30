@@ -384,12 +384,26 @@ async function run(){
     assert.ok(await page.locator('#warning').isHidden());
     assert.ok(await page.locator('#notes').isHidden());
 
+    // A real leaf state machine has a valid hierarchy contract but no calls.
+    const leafPath=path.join(__dirname,'fixtures/hierarchy/stock.drakon'),leafSource=fs.readFileSync(leafPath,'utf8'),leafDiagram=parseDiagram(leafSource),leafGraph=parseRailway(leafSource,'.drakon');
+    const leafHierarchy=await resolveHierarchy(leafPath,leafDiagram,()=>undefined,leafSource,leafGraph);
+    assert.equal(Object.keys(leafHierarchy.machines.stock.calls).length,0);
+    const dimensions=()=>page.evaluate(()=>{const v=document.querySelector('#viewport'),a=document.querySelector('#area'),h=document.querySelector('#hierarchy');return {viewport:v.clientHeight,area:a.clientHeight,panel:h.getBoundingClientRect().height,scroll:v.scrollHeight,hidden:h.hidden};});
+    await send({type:'document',revision:++rev,diagram:leafDiagram,sourceText:leafSource,graph:leafGraph,hierarchy:leafHierarchy});
+    await page.waitForFunction(()=>document.querySelector('#title').textContent==='Управление резервом'&&document.querySelector('#hierarchy').hidden&&document.querySelector('#area canvas')?.height===document.querySelector('#viewport').clientHeight);
+    let leafSize=await dimensions();assert.equal(leafSize.panel,0);assert.equal(leafSize.area,leafSize.viewport);assert.equal(leafSize.scroll,leafSize.viewport);
+    // Preserve actionable hierarchy errors but give the rest of the window to the canvas.
+    await send({type:'document',revision:++rev,diagram:leafDiagram,sourceText:leafSource,hierarchy:{error:'Некорректный hierarchy.json'}});
+    await page.waitForFunction(()=>document.querySelector('#hierarchy').textContent.includes('Некорректный hierarchy.json')&&!document.querySelector('#hierarchy').hidden);
+    let errorSize=await dimensions();assert.ok(errorSize.panel<80);assert.ok(Math.abs(errorSize.area+errorSize.panel-errorSize.viewport)<=1);
+    checked('Hierarchy leaf uses the whole canvas; diagnostics reserve only their actual height');
     const rootPath=path.join(__dirname,'fixtures/hierarchy/order.drakon');
     const hierarchySource=fs.readFileSync(rootPath,'utf8'),hierarchyDiagram=parseDiagram(hierarchySource);
     const hierarchy=await resolveHierarchy(rootPath,hierarchyDiagram);
     await page.evaluate(()=>{window.canvasTextPoints=new WeakMap();window.insertionSnapshot=null;window.delayObserved=false;window.delayRootResize=true;});
     await send({type:'document',revision:++rev,diagram:hierarchyDiagram,hierarchy,sourceText:hierarchySource});
     await page.waitForFunction(()=>document.querySelector('#hierarchy .hierarchy-disclosure'));
+    const collapsedSize=await dimensions();assert.ok(collapsedSize.panel<150);assert.ok(Math.abs(collapsedSize.area+collapsedSize.panel-collapsedSize.viewport)<=1,'collapsed hierarchy has no blank reserved space');
     // Switching to hierarchy shrinks #area, then ResizeObserver replaces its
     // canvas. Never combine a paint from the old canvas with the new bounds.
     // Poll on animation frames until the actual painted canvas, area and point
@@ -423,6 +437,7 @@ async function run(){
     await page.waitForFunction(()=>document.querySelectorAll('.hierarchy-canvas canvas').length===3);
     await page.getByRole('button',{name:'− fulfillment · fulfillment',exact:true}).click();
     assert.equal(await page.locator('.hierarchy-canvas').count(),0);
+    const restoredSize=await dimensions();assert.ok(Math.abs(restoredSize.area+restoredSize.panel-restoredSize.viewport)<=1,'collapse returns spare space to the root canvas');
     checked('Actual insertion canvas click expands owning branch, multiple descendants and collapse');
     const cyclic=JSON.parse(JSON.stringify(hierarchy));
     const stockLink=Object.values(cyclic.machines.fulfillment.calls).find(l=>l.label==='stock');stockLink.machine='order';
