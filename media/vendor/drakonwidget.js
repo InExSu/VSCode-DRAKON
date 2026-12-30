@@ -16239,6 +16239,8 @@ function linkNext(context, node1, nextItemId) {
             address = utils.last(context.addresses);
             if (!(address && address.branch.id == nextItemId)) {
                 address = createNode(visuals, undefined, 'address', node2.content, undefined);
+                // Copy only the opt-in preview palette of the exact destination branch.
+                if (visuals.config.stateColors && node2.style) address.style = {iconBack: node2.style.iconBack, iconBorder: node2.style.iconBorder, internalLine: node2.style.internalLine, color: node2.style.color};
                 flowIcon(visuals, address);
                 address.branch = node2;
                 address.itemId = node2.itemId;
@@ -20282,7 +20284,8 @@ function setSameWidth(visuals, skewer) {
             margin = getBranchMargin(node);
         }
     }
-    width = config.maxWidth / 2;
+    // Local preview opt-in: keep the measured maximum width of this skewer.
+    width = config.compactSkewers ? Math.min(config.maxWidth / 2, Math.max(makeHalfSize(config, config.minWidth), width)) : config.maxWidth / 2;
     skewer.boundary = width;
     _collection_1758 = skewer.nodes;
     for (node of _collection_1758) {

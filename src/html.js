@@ -28,6 +28,6 @@ function makeHtml(webview,media,nonce,joinPath) {
 <div class="logic-body"><p id="logic-summary" role="status" aria-live="polite"></p><section id="logic-model" aria-label="Model checking"></section><div id="logic-findings"></div><details id="logic-limits" open><summary>Границы структурного анализа</summary><ul id="logic-limit-list"></ul></details></div>
 </section></div>
 <footer><span id="footer-help">Колесо — прокрутка · Shift+колесо — по горизонтали · Ctrl+колесо — масштаб · перетаскивание — панорама</span><span id="status">Ожидание</span></footer>
-<script nonce="${nonce}" src="${widget}"></script><script nonce="${nonce}" src="${railwayLayout}"></script><script nonce="${nonce}" src="${local('railway-raster.js')}"></script><script nonce="${nonce}" src="${railwayView}"></script><script nonce="${nonce}" src="${local('petri-model.js')}"></script><script nonce="${nonce}" src="${local('petri-view.js')}"></script><script nonce="${nonce}" src="${script}"></script></body></html>`;
+<script nonce="${nonce}" src="${widget}"></script><script nonce="${nonce}" src="${railwayLayout}"></script><script nonce="${nonce}" src="${local('railway-raster.js')}"></script><script nonce="${nonce}" src="${railwayView}"></script><script nonce="${nonce}" src="${local('petri-model.js')}"></script><script nonce="${nonce}" src="${local('petri-view.js')}"></script><script nonce="${nonce}" src="${local('state-colors.js')}"></script><script nonce="${nonce}" src="${script}"></script></body></html>`;
 }
 module.exports = {makeHtml};

@@ -235,7 +235,7 @@ async function run(){
       if (url===ORIGIN+'/') return route.fulfill({contentType:'text/html',body:html});
       const files={
         '/media/vendor/drakonwidget.js':'media/vendor/drakonwidget.js',
-        '/media/preview.js':'media/preview.js',
+        '/media/preview.js':'media/preview.js','/media/state-colors.js':'media/state-colors.js',
         '/media/preview.css':'media/preview.css',
         '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-raster.js':'media/railway-raster.js','/media/railway-view.js':'media/railway-view.js','/media/petri.css':'media/petri.css','/media/petri-model.js':'media/petri-model.js','/media/petri-view.js':'media/petri-view.js'
       };
@@ -380,6 +380,79 @@ async function run(){
     await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#area canvas'));
     checked('Legacy branch-zero title, formatted labels and structural railway render without HTML execution');
+    // Compare the unmodified upstream width rule and the opt-in rule with the
+    // actual vendored renderer. Measured boxes, token positions and topology,
+    // not screenshot similarity, are the acceptance conditions.
+    async function layoutProbe(diagram,compact){
+      return page.evaluate(async({data,compact})=>{
+        const {preview,...doc}=data,host=document.createElement('div');host.style.position='absolute';host.style.left='-10000px';document.body.append(host);
+        try{
+          const w=createDrakonWidget();host.append(w.render(1360,900,{canSelect:false,allowResize:false,canvasIcons:true,textFormat:'plain',compactSkewers:compact}));
+          await w.setDiagram('width-test',doc,{stop(){},pushEdit(){}},false);
+          const nodes=Object.values(w.visuals.nodes),aligned=nodes.filter(n=>Object.hasOwn(w.visuals.config.alignedNodes,n.type)&&n.content&&n.skewer);
+          const tokens=b=>b?.lines.flatMap(l=>l.tokens.filter(t=>t.type!=='space').map(t=>t.text))||[];
+          const flows=n=>[n.flowBlock,n.topFlowBlock,n.bottomFlowBlock].filter(Boolean);
+          const png=w.exportCanvas(10000);
+          const boxes=aligned.map(n=>({id:n.id,skewer:n.skewer.id,width:n.w*2,x:n.x,y:n.y,h:n.h*2,within:flows(n).every(b=>b.lines.every(l=>l.left>=-0.01&&l.left+l.width<=n.w*2+0.01)),tokens:flows(n).flatMap(tokens)}));
+          return {width:w.getDiagramBox().width,png:[png.width,png.height],boxes,
+              nodes:nodes.map(n=>[n.id,n.type,n.content]),edges:Object.values(w.visuals.edges).map(e=>[e.id,e.head?.id,e.tail?.id])};
+        }finally{host.remove();}
+      },{data:diagram,compact});
+    }
+    const shortDiagram=parseDiagram(fixture('silhouette'));
+    const looseWidth=await layoutProbe(shortDiagram,false),tightWidth=await layoutProbe(shortDiagram,true);
+    assert.ok(tightWidth.width<looseWidth.width*.8,'compact silhouette is materially narrower');
+    assert.deepEqual(tightWidth.nodes,looseWidth.nodes);assert.deepEqual(tightWidth.edges,looseWidth.edges);
+    assert.deepEqual(tightWidth.boxes.map(n=>[n.id,n.tokens]),looseWidth.boxes.map(n=>[n.id,n.tokens]));
+    assert.ok(tightWidth.boxes.every(n=>n.within&&n.width>=100&&n.width<=400));
+    for(const s of new Set(tightWidth.boxes.map(n=>n.skewer))){
+      const lane=tightWidth.boxes.filter(n=>n.skewer===s);assert.equal(new Set(lane.map(n=>n.width)).size,1);assert.equal(new Set(lane.map(n=>n.x)).size,1);
+    }
+    assert.ok(new Set(tightWidth.boxes.map(n=>n.width)).size>1,'different lanes fit their own longest label');
+    const wrapped=JSON.parse(fixture('silhouette'));wrapped.items['10'].content='Длинная подпись с переносами '.repeat(20).trim();
+    const wrapOld=await layoutProbe(parseDiagram(JSON.stringify(wrapped)),false),wrapNew=await layoutProbe(parseDiagram(JSON.stringify(wrapped)),true);
+    assert.deepEqual(wrapNew.nodes,wrapOld.nodes);assert.deepEqual(wrapNew.edges,wrapOld.edges);assert.deepEqual(wrapNew.boxes.map(n=>n.tokens),wrapOld.boxes.map(n=>n.tokens));
+    assert.ok(wrapNew.boxes.every(n=>n.within&&n.width<=400),'ordinary wrapped text stays inside capped icons');
+    checked('Measured per-skewer widths, same source and visual edges, alignment, all text and wrapping');
+    // Real glyph colors, including vendor-created lower Address icons and
+    // formal transition labels (not just data structures or CSS declarations).
+    const stateColors=require('../media/state-colors');
+    const colorKey=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',');
+    async function paintedStates(source,expected){
+      const diagram=parseDiagram(source),graph=parseRailway(source,'.drakon');
+      await send({type:'document',revision:++rev,diagram,sourceText:source,graph});
+      await page.waitForFunction(title=>document.querySelector('#title').textContent===title&&document.querySelector('#area canvas'),diagram.name);
+      await page.locator('#fit-view').click();
+      for(const theme of ['light','dark']){
+        await page.locator('#theme').selectOption(theme);await page.waitForFunction(t=>document.querySelector('#area').dataset.theme===t,theme);
+        await page.waitForTimeout(150);const counts=await canvasColors();for(const style of expected)assert.ok(counts[colorKey(style.iconBack)]>50,'state fill visible in '+theme+': '+style.iconBack);
+      }
+      return page.evaluate(async({data,graph})=>{
+        const {preview,...diagram}=data,host=document.createElement('div');host.style.position='absolute';host.style.left='-10000px';document.body.append(host);
+        try{
+          const w=createDrakonWidget();host.append(w.render(1360,900,{canSelect:false,allowResize:false,canvasIcons:true,textFormat:'plain',compactSkewers:true,stateColors:true}));
+          await w.setDiagram('state-colors',DrakonStateColors.colorize(diagram,graph),{stop(){},pushEdit(){}},false);
+          const nodes=Object.values(w.visuals.nodes).filter(n=>n.style?.iconBack).map(n=>({type:n.type,content:n.content,id:n.id,branch:n.branch?.id,back:n.style.iconBack,text:n.flowBlock?.options.color,style:n.style.color}));
+          const png=w.exportCanvas(10000),pix=png.getContext('2d').getImageData(0,0,png.width,png.height).data,counts={};
+          const wanted=new Set(nodes.map(n=>n.back.slice(1).match(/../g).map(s=>parseInt(s,16)).join(',')));
+          for(let i=0;i<pix.length;i+=4){const k=[pix[i],pix[i+1],pix[i+2]].join(',');if(wanted.has(k))counts[k]=(counts[k]||0)+1;}
+          return {nodes,counts};
+        }finally{host.remove();}
+      },{data:diagram,graph});
+    }
+    const branchSource=fixture('silhouette'),branchStyles=[0,1,2].map(stateColors.styleFor),coloredBranches=await paintedStates(branchSource,branchStyles);
+    const branchNodes=coloredBranches.nodes.filter(n=>n.type==='branch'),addresses=coloredBranches.nodes.filter(n=>n.type==='address');
+    assert.equal(branchNodes.length,3);assert.ok(addresses.length>=2,'actual generated Address icons');
+    for(const a of addresses){const dest=branchNodes.find(n=>n.id===a.branch);assert.ok(dest);assert.equal(a.back,dest.back);assert.equal(a.text,dest.text);assert.equal(a.text,a.style);}
+    for(const s of branchStyles)assert.ok(coloredBranches.counts[colorKey(s.iconBack)]>50,'export fills preserved');
+    const modeSource=fs.readFileSync(path.join(root,'examples/finite/finite-order.drakon'),'utf8'),modeGraph=parseRailway(modeSource,'.drakon');
+    const coloredModes=await paintedStates(modeSource,modeGraph.nodes.map((_,i)=>stateColors.styleFor(i)));
+    const modeCases=new Map(coloredModes.nodes.filter(n=>n.type==='case').map(n=>[n.content,n]));assert.equal(modeCases.size,modeGraph.nodes.length);
+    const transitionNodes=coloredModes.nodes.filter(n=>n.type==='action');assert.ok(transitionNodes.length>=2);
+    for(const n of transitionNodes){const target=modeCases.get(n.content.replace(/^Переход:\s*/u,''));assert.ok(target);assert.equal(n.back,target.back);assert.equal(n.text,target.text);assert.equal(n.style,n.text);}
+    assert.ok(coloredModes.nodes.every(n=>stateColors.contrast(n.back,n.text)>=4.5));
+    await page.locator('#reset').click();await page.locator('#theme').selectOption('auto');
+    checked('State colors in both themes and PNG; actual generated Addresses and formal transition glyphs match their destination labels');
     for(const f of heads) await show(f,fixture(f));
     assert.ok(await page.locator('#warning').isHidden());
     assert.ok(await page.locator('#notes').isHidden());
@@ -480,10 +553,15 @@ async function run(){
     await page.waitForTimeout(200);
     const drag=await page.locator('#area canvas').first().evaluate(c=>c.toDataURL());
     assert.notEqual(home,drag); checked('Drag pans in read-only mode');
+    // A compact diagram can already fit a wide editor; force a narrow
+    // viewport so this still tests a real reduction in zoom.
+    const fitViewport=page.viewportSize();await page.setViewportSize({width:540,height:650});
+    await page.waitForFunction(()=>document.querySelector('#area canvas').width<=540);
     await page.getByRole('button',{name:'Вписать',exact:true}).click();
     await page.waitForFunction(()=>parseInt(document.querySelector('#reset').textContent,10)<100);
     assert.ok(parseInt(await page.locator('#reset').textContent(),10)>=25);
     await page.locator('#reset').click();await page.waitForFunction(()=>document.querySelector('#reset').textContent==='100%');
+    await page.setViewportSize(fitViewport);
     checked('Common Fit uses native diagram bounds and retains Home and 100% reset');
 
     const compatible=JSON.parse(fixture('minimal'));delete compatible.type;delete compatible.items['2'];compatible.name='Совместимый JSON';
@@ -722,7 +800,9 @@ async function run(){
     const native=await exportPng('diagram');
     await page.locator('#plus').click();
     const nativeZoomed=await exportPng('diagram');assert.ok(nativeZoomed.bytes.equals(native.bytes),'same complete native diagram bytes at another zoom');
-    assert.deepEqual(native.info.background,[245,246,248,255]);assert.ok(native.info.w>700);
+    assert.deepEqual(native.info.background,[245,246,248,255]);
+    const compactPngSize=await layoutProbe(neutralDiagram,true),oldPngSize=await layoutProbe(neutralDiagram,false);
+    assert.deepEqual([native.info.w,native.info.h],compactPngSize.png,'PNG uses measured compact layout');assert.ok(native.info.w<oldPngSize.png[0]);
     assert.ok(await page.locator('#json-view').isHidden());assert.ok(!await save.isDisabled());
     await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
     await page.waitForFunction(n=>document.querySelectorAll('#railway-world .node').length===n,neutralGraph.nodes.length);
