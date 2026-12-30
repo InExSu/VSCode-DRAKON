@@ -199,6 +199,10 @@
   }
   let lastWitnessLocation;
   const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; updateExportButton(); };
+  function hasHierarchyContent(){
+    const root=hierarchy?.machines?.[hierarchy.root];
+    return Boolean(hierarchy?.error||root?.error||Object.keys(root?.calls||{}).length);
+  }
   function updateView() {
     // Native JSON already has its real VS Code text editor. Keep the
     // read-only source tab only for optional DSL previews.
@@ -216,7 +220,7 @@
     byId('focus-parent').hidden=!loc.hasParent||rail;byId('home').hidden=rail||petri;
     const text=typeof loc.text==='string'?loc.text:'Исходный текст недоступен.';
     if(sourceView.textContent!==text)sourceView.textContent=text;
-    hierarchyArea.hidden=!diagramView||!hierarchy||renderedError||dsl;
+    hierarchyArea.hidden=!diagramView||!hasHierarchyContent()||renderedError||dsl;
     byId('viewport').classList.toggle('has-hierarchy',!hierarchyArea.hidden);
     message.hidden=!diagramView||!renderedError;
     warning.hidden=!diagramView||!warning.textContent;
@@ -240,10 +244,11 @@
   function renderHierarchy(){
     if(viewMode!=='diagram'){hierarchyDirty=true;return;}
     hierarchyDirty=false;hierarchyArea.replaceChildren();rootToggles=new Map();childWidgets=new Map();updateExportButton();
-    if(!hierarchy||dsl)return;
+    if(!hasHierarchyContent()||dsl)return;
     function note(parent,text){const p=document.createElement('p');p.className='hierarchy-note';p.textContent=text;parent.append(p);}
     if(hierarchy.error){note(hierarchyArea,hierarchy.error);return;}
-    note(hierarchyArea,'Вставки · нажмите на иконку схемы или раскройте соответствующий блок');
+    if(Object.keys(hierarchy.machines?.[hierarchy.root]?.calls||{}).length)
+      note(hierarchyArea,'Вставки · нажмите на иконку схемы или раскройте соответствующий блок');
 
     function cards(parent,name,ancestors,key){
       const machine=hierarchy.machines[name],toggles=new Map();

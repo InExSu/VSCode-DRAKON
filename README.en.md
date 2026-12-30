@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.14.1-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.14.2-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Русский](README.md) · **English**
 
-**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Download DRAKON Railway, Petri & Model Checker 0.14.1 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.14.1/vscode-drakon-railway-petri-model-checker-0.14.1.vsix)**
+**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Download DRAKON Railway, Petri & Model Checker 0.14.2 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.14.2/vscode-drakon-railway-petri-model-checker-0.14.2.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
@@ -18,7 +18,7 @@ The image was supplied by the project owner; authorship and a separate license a
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/vscode-preview.png" alt="DRAKON diagram preview in VS Code" width="900">
 
-## Railway Programming — executable railway — 0.14.1
+## Railway Programming — executable railway — 0.14.2
 
 The preferred suffix for new models is [`*.railway`](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order.railway), with the same JSON v1 contract. In 0.11.0 it opens directly in **DRAKON Preview — Railway Programming**; select **Reopen Editor With… → Text Editor** for the source or **Configure Default Editor** to assign the editor for `*.railway`. For 0.10.0 and backwards compatibility, open [examples/order.railway.json](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order.railway.json) with **Reopen Editor With… → DRAKON Preview — Railway Programming**. Unlike the structural DRAKON map, this profile defines one train (station and finite data), events and explicit tracks. The canonical language, agent skill, scenarios and JS generation are developed in [RailWay-Code-based-visual-program-design](https://github.com/InExSu/RailWay-Code-based-visual-program-design). The extension uses a pinned snapshot of that executor. Text editing remains the default for `*.railway.json` and ordinary `*.json`. Select an event, click Send (Отправить), then use Previous/Next (Назад/Вперёд) to replay the actual steps. Green signals mean a unique permitted track for the event; red means blocked or ambiguous. Both rejection cases preserve data and return no effects. Logic Analysis (Анализ логики) checks reachable configurations; Show counterexample highlights actual track IDs and replays the witness.
 
@@ -32,7 +32,10 @@ A station is a state; an event is an input selecting a transition. The dispatche
 
 [Canonical contract](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/docs/contract.md) · [Agent skill](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/skills/railway-programming/SKILL.md) · [Provenance](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/NOTICE.md). The local CLI of the pinned snapshot uses the same executor and accepts both suffixes: `node railway-programming/src/cli.mjs check examples/order.railway`; `node railway-programming/src/cli.mjs run examples/order.railway reserve paid finish`.
 
-## New in 0.14.1
+## New in 0.14.2
+
+- Removed the redundant read-only Source button for native diagrams; the real JSON editor remains available.
+- No wasted hierarchy space: hide the panel without insertions and let collapsed disclosures reserve just their actual height.
 
 - Legacy `.drakon` exports with root `id`, named branch 0 and HTML labels now open in DRAKON and Railway views without modifying the source.
 
@@ -60,7 +63,7 @@ A station is a state; an event is an input selecting a transition. The dispatche
 - Shared Railway preview, CLI SVG and PNG rendering: station/depot icons, terminal flags, guard/action glyphs and complete selected counterexample path.
 - Native-style zoom, scrolling, drag pan and Fit for executable Railway. Full exports are independent of zoom.
 
-## Features in version 0.14.1
+## Features in version 0.14.2
 
 ### Migrating from 0.8.0
 
@@ -174,7 +177,7 @@ siblings. Insertions resolve through the actual model's `calls`, without
 a hand-maintained tree or evaluating expressions. Click an insertion icon
 or its disclosure button below the diagram to expand the child inside
 the same editor; child insertions expand recursively. Multiple branches
-can remain open, and collapsing removes their descendants. Changes to
+can remain open, and collapsing removes their descendants. With no insertions, the insertion panel is hidden; collapsed disclosures occupy only their content height, giving spare space to the diagram. Changes to
 child files refresh the view; Source code opens the selected native file in the JSON Text Editor, while DSL retains its read-only Source view.
 
 The first profile supports local hierarchy v1 bundles in one directory
@@ -243,7 +246,7 @@ npm run test:package
 npm run test:desktop
 ```
 
-The verified `dist/vscode-drakon-railway-petri-model-checker-0.14.1.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
+The verified `dist/vscode-drakon-railway-petri-model-checker-0.14.2.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml) runs Node tests, Chromium tests, actual desktop VS Code checks and packaging on a clean checkout. A successful run stores the VSIX and its SHA-256 as a temporary artifact (7 days) which can be downloaded from that run. The badge reports the real workflow result; status may be unavailable until the first run on main. CI does not publish to Marketplace or create a GitHub Release.
 

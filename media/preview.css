@@ -38,11 +38,13 @@ body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; 
 @media (max-width: 950px) { .toolbar { flex-wrap: wrap; } .controls { width: 100%; min-width: 0; justify-content: flex-start; flex-shrink: 1; } footer span:first-child { display: none; } }
 
 #hierarchy[hidden]{display:none}
-#viewport.has-hierarchy{overflow:auto}
-#viewport.has-hierarchy #area{height:65vh;min-height:320px}
-#hierarchy{padding:10px 12px;border-top:1px solid var(--vscode-panel-border,#9baabb)}
-.hierarchy-note{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.hierarchy-card{margin:8px 0;border-left:3px solid var(--vscode-focusBorder,#287d67);padding-left:8px}
+#viewport.has-hierarchy{display:flex;flex-direction:column;overflow:auto}
+/* Collapsed disclosures reserve only their real height; the root canvas
+   fills spare space. Expanded children still scroll below a usable root. */
+#viewport.has-hierarchy #area{flex:1 0 65vh;height:auto;min-height:320px}
+#hierarchy{flex:0 0 auto;padding:6px 12px;border-top:1px solid var(--vscode-panel-border,#9baabb)}
+.hierarchy-note{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.hierarchy-card{margin:4px 0;border-left:3px solid var(--vscode-focusBorder,#287d67);padding-left:8px}
 .hierarchy-disclosure{width:100%;text-align:left;overflow-wrap:anywhere}
 .hierarchy-body{padding:6px 0}
 .hierarchy-body[hidden]{display:none}
