@@ -105,6 +105,7 @@ async function execute(op,value){
     // forced click. The native insertion itself still uses physical mouse.
     case 'hierarchyButton':await frame.getByRole('button',{name:value,exact:true}).press('Enter');return true;
     case 'hierarchyText':return frame.locator('#hierarchy').textContent();
+    case 'nativeSourceControls':return {duplicate:await frame.locator('#json-view').isVisible(),editor:await frame.locator('#open-native-source').isVisible()};
     case 'sourceVisible':return frame.locator('#source-text').isVisible();
     case 'source':return frame.locator('#source-text').textContent();
     case 'json':await frame.getByRole('button',{name:'Исходник',exact:true}).click();return true;

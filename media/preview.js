@@ -200,6 +200,10 @@
   let lastWitnessLocation;
   const enable = value => { valid=value; for (const b of controls) b.disabled = viewMode==='railway'?!railway.valid():!valid||viewMode!=='diagram'; updateExportButton(); };
   function updateView() {
+    // Native JSON already has its real VS Code text editor. Keep the
+    // read-only source tab only for optional DSL previews.
+    if(!dsl&&viewMode==='json')viewMode='diagram';
+    byId('json-view').hidden=!dsl;
     const json=viewMode==='json',rail=viewMode==='railway',petri=viewMode==='petri',diagramView=viewMode==='diagram';
     const loc=location();
     if(lastWitnessLocation!==loc.key){railway.setWitness(null);lastWitnessLocation=loc.key;}
@@ -390,7 +394,7 @@
   }
   enable(false);
   applyTheme(); updateView();
-  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['petri-view','petri'],['json-view','json']])byId(id).addEventListener('click',()=>{if(mode==='petri'){if(petriButton.disabled)return;previousPetriView=viewMode;}viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
+  for(const [id,mode] of [['diagram-view','diagram'],['railway-view','railway'],['petri-view','petri'],['json-view','json']])byId(id).addEventListener('click',()=>{if(mode==='json'&&!dsl)return;if(mode==='petri'){if(petriButton.disabled)return;previousPetriView=viewMode;}viewMode=mode;updateView();if(mode==='diagram'){if(hierarchyDirty)renderHierarchy();scrollFocus();}});
   openSourceButton.addEventListener('click',()=>{if(!openSourceButton.disabled){const loc=location();api.postMessage({type:'openSource',revision:renderedRevision,machine:loc.path.length?loc.trail.at(-1):null});}});
   byId('focus-parent').addEventListener('click',()=>setFocus(focus.slice(0,-1),true));
   themeSelect.addEventListener('change',()=>{themeMode=themeSelect.value;applyTheme();});
