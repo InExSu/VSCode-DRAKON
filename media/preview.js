@@ -54,8 +54,9 @@
   const logicButton=byId('logic-analysis'),logicPanel=byId('logic-panel'),logicSummary=byId('logic-summary'),logicFindings=byId('logic-findings'),logicLimits=byId('logic-limit-list');
   let logicOpen=false,logicKey,logicRequest=0,logicMachine=null;
   function refreshLogic(loc){
-    logicButton.disabled=renderedRevision<0;
-    if(!logicOpen||renderedRevision<0)return;
+    logicButton.disabled=renderedRevision<0||loc.graph?.profile==='diagnostic';
+    if(logicButton.disabled&&logicOpen){logicOpen=false;logicPanel.hidden=true;logicButton.setAttribute('aria-pressed','false');}
+    if(!logicOpen||logicButton.disabled)return;
     const key=JSON.stringify([renderedRevision,loc.key]);if(key===logicKey)return;
     logicKey=key;logicMachine=loc.path.length?loc.trail.at(-1):null;
     byId('logic-title').textContent='Анализ логики'+(loc.trail.length?' · '+loc.trail.join(' / '):'');
@@ -174,6 +175,7 @@
   function leaveUnsupportedPetri(){if(viewMode==='petri'){viewMode=previousPetriView==='diagram'&&dsl?'railway':previousPetriView;updateView();}}
   function refreshPetri(loc){
     if(renderedRevision<0){petriCapability('loading');return;}
+    if(loc.graph?.profile==='diagnostic'){clearPetriView();petriCapability('unsupported','учебный диагностический граф, не формальная модель');leaveUnsupportedPetri();return;}
     const key=JSON.stringify([renderedRevision,loc.key]);if(petriKey!==key){
       clearPetriView();petriProjection=null;petriKey=key;petriMachine=loc.path.length?loc.trail.at(-1):null;
       petriCapability('loading');
@@ -323,7 +325,7 @@
   const errorView = reason => {
     area.replaceChildren(); widget = undefined; current = undefined; hierarchy=undefined;focus=[]; renderHierarchy(); updateNotes();
     title.textContent = 'Схема ДРАКОН';
-    message.textContent = 'Схема не может быть показана.\n' + reason + '\nИсправьте исходный файл и сохраните его.';
+    message.textContent = (rootGraph?.profile==='diagnostic'?'Нативная схема не может быть показана.\n':'Схема не может быть показана.\n') + reason + (rootGraph?.profile==='diagnostic'?'\nОткройте «Железная дорога»: учебный диагностический граф без проверки корректности.':'\nИсправьте исходный файл и сохраните его.');
     renderedError=true; setStatus('Ошибка'); enable(false); updateView();
   };
   function measure() {
@@ -355,7 +357,11 @@
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;
         rootGraph=doc.graph;rootRailwayError=doc.railwayError;rootError=doc.error;
         if(dsl&&!wasDsl&&viewMode==='diagram')viewMode='railway';
-        if (doc.error) { errorView(doc.error); continue; }
+        if (doc.error) {
+          if(rootGraph?.profile==='diagnostic'){viewMode='railway';errorView(doc.error);title.textContent=rootGraph.title;setStatus('Учебный диагностический граф');}
+          else errorView(doc.error);
+          continue;
+        }
         if(wasDsl!==dsl||hierarchy?.root!==doc.hierarchy?.root){expanded.clear();focus=[];}
         else focus=rebindFocus(hierarchy,doc.hierarchy,focus);
         hierarchy=doc.hierarchy;const loc=location();for(let i=1;i<=loc.path.length;i++)expanded.add(hierarchy.root+'/'+loc.path.slice(0,i).join('/'));

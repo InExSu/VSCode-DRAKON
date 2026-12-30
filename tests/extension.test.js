@@ -246,3 +246,14 @@ test('Railway SVG bridge reconstructs exact model frame and rejects forged revis
   fs.writeFileSync(file,'existing');assert.equal((await send(8)).cancelled,true);assert.equal(fs.readFileSync(file,'utf8'),'existing');h.chooseWarning('Заменить');assert.equal((await send(9)).ok,true);assert.equal(fs.readFileSync(file,'utf8'),exact);
  }finally{fs.rmSync(temp,{recursive:true,force:true});h.events.dispose.fire();}
 });
+
+test('legacy teaching example opens a diagnostic graph, retains bytes and cannot start model checks',async()=>{
+ const h=harness(),data=JSON.stringify({type:'drakon',id:'teaching-example.drakon',items:{
+  a:{type:'branch',branchId:1,one:'b'},b:{type:'question',flag1:1,one:'c',two:'missing'},c:{type:'end'},d:{type:'end'}}});
+ h.buffer(data);h.events.message.fire({type:'ready'});await sleep(150);
+ const m=h.messages.at(-1);assert.ok(m.error);assert.equal(m.diagram,undefined);assert.equal(m.railwayError,undefined);
+ assert.equal(m.graph.profile,'diagnostic');assert.equal(m.graph.nodes.length,5);assert.equal(m.sourceText,data);
+ const before=h.messages.length;
+ for(const type of ['analyzeLogic','projectPetri'])h.events.message.fire({type,revision:m.revision,machine:null,requestId:1});
+ await sleep(50);assert.equal(h.messages.length,before);assert.equal(h.writes,0);h.events.dispose.fire();
+});

@@ -380,6 +380,34 @@ async function run(){
     await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#area canvas'));
     checked('Legacy branch-zero title, formatted labels and structural railway render without HTML execution');
+    if(process.env.PRIVATE_LEGACY_DIR){
+      for(const file of fs.readdirSync(process.env.PRIVATE_LEGACY_DIR).filter(f=>f.endsWith('.drakon'))){
+        const privateSource=fs.readFileSync(path.join(process.env.PRIVATE_LEGACY_DIR,file),'utf8'),diagram=parseDiagram(privateSource),graph=parseRailway(privateSource,'.drakon');
+        await show('private legacy fixture',privateSource,diagram.items[Object.keys(diagram.items).find(k=>diagram.items[k].type==='action')]?.content?.split(' ')[0]||'');
+        await send({type:'document',revision:++rev,diagram,sourceText:privateSource,graph});
+        await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+        await page.waitForFunction(count=>document.querySelectorAll('#railway-world .node').length===count,graph.nodes.length);
+        await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
+      }
+    }
+
+    {const untitled=JSON.stringify({type:'drakon',id:'Untitled example.drakon',items:{
+      a:{type:'branch',branchId:1,one:'b'},b:{type:'action',content:'<p>Neutral step</p>',one:'c',two:''},c:{type:'end'}}});
+    await show('legacy file title fallback',untitled,'Neutral step');
+    const invalid=JSON.stringify({type:'drakon',id:'Teaching example.drakon',items:{
+      a:{type:'branch',branchId:1,one:'b'},b:{type:'question',flag1:1,one:'c',two:'missing'},c:{type:'end'},d:{type:'end'},e:{type:'rectangle',content:'<img src=x onerror=alert(1)>'}}});
+    const diagnostic=require('../src/legacy-diagnostic').diagnostic(invalid,'Example rejected by strict parser');
+    await send({type:'document',revision:++rev,error:'Example rejected by strict parser',sourceText:invalid,graph:diagnostic});
+    await page.waitForFunction(()=>!document.querySelector('#railway-panel').hidden&&document.querySelectorAll('#railway-world .node').length===6);
+    assert.match(await page.locator('#railway-summary').textContent(),/Учебный диагностический граф/);
+    assert.ok(await page.locator('#logic-analysis').isDisabled());
+    assert.ok(await page.locator('#petri-view').isDisabled());
+    assert.equal(await page.locator('#railway-world img').count(),0);
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
+    assert.match(await page.locator('#message').textContent(),/учебный диагностический граф/);
+    await show('strict preview restored',fixture('minimal'),'');
+    checked('Untitled legacy title and diagnostic graph render; analysis/Petri disabled for unsupported teaching examples');}
+
     // Compare the unmodified upstream width rule and the opt-in rule with the
     // actual vendored renderer. Measured boxes, token positions and topology,
     // not screenshot similarity, are the acceptance conditions.
