@@ -235,7 +235,7 @@ async function run(){
       if (url===ORIGIN+'/') return route.fulfill({contentType:'text/html',body:html});
       const files={
         '/media/vendor/drakonwidget.js':'media/vendor/drakonwidget.js',
-        '/media/preview.js':'media/preview.js',
+        '/media/preview.js':'media/preview.js','/media/state-colors.js':'media/state-colors.js',
         '/media/preview.css':'media/preview.css',
         '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-raster.js':'media/railway-raster.js','/media/railway-view.js':'media/railway-view.js','/media/petri.css':'media/petri.css','/media/petri-model.js':'media/petri-model.js','/media/petri-view.js':'media/petri-view.js'
       };
@@ -414,6 +414,45 @@ async function run(){
     assert.deepEqual(wrapNew.nodes,wrapOld.nodes);assert.deepEqual(wrapNew.edges,wrapOld.edges);assert.deepEqual(wrapNew.boxes.map(n=>n.tokens),wrapOld.boxes.map(n=>n.tokens));
     assert.ok(wrapNew.boxes.every(n=>n.within&&n.width<=400),'ordinary wrapped text stays inside capped icons');
     checked('Measured per-skewer widths, same source and visual edges, alignment, all text and wrapping');
+    // Real glyph colors, including vendor-created lower Address icons and
+    // formal transition labels (not just data structures or CSS declarations).
+    const stateColors=require('../media/state-colors');
+    const colorKey=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',');
+    async function paintedStates(source,expected){
+      const diagram=parseDiagram(source),graph=parseRailway(source,'.drakon');
+      await send({type:'document',revision:++rev,diagram,sourceText:source,graph});
+      await page.waitForFunction(title=>document.querySelector('#title').textContent===title&&document.querySelector('#area canvas'),diagram.name);
+      await page.locator('#fit-view').click();
+      for(const theme of ['light','dark']){
+        await page.locator('#theme').selectOption(theme);await page.waitForFunction(t=>document.querySelector('#area').dataset.theme===t,theme);
+        await page.waitForTimeout(150);const counts=await canvasColors();for(const style of expected)assert.ok(counts[colorKey(style.iconBack)]>50,'state fill visible in '+theme+': '+style.iconBack);
+      }
+      return page.evaluate(async({data,graph})=>{
+        const {preview,...diagram}=data,host=document.createElement('div');host.style.position='absolute';host.style.left='-10000px';document.body.append(host);
+        try{
+          const w=createDrakonWidget();host.append(w.render(1360,900,{canSelect:false,allowResize:false,canvasIcons:true,textFormat:'plain',compactSkewers:true,stateColors:true}));
+          await w.setDiagram('state-colors',DrakonStateColors.colorize(diagram,graph),{stop(){},pushEdit(){}},false);
+          const nodes=Object.values(w.visuals.nodes).filter(n=>n.style?.iconBack).map(n=>({type:n.type,content:n.content,id:n.id,branch:n.branch?.id,back:n.style.iconBack,text:n.flowBlock?.options.color,style:n.style.color}));
+          const png=w.exportCanvas(10000),pix=png.getContext('2d').getImageData(0,0,png.width,png.height).data,counts={};
+          const wanted=new Set(nodes.map(n=>n.back.slice(1).match(/../g).map(s=>parseInt(s,16)).join(',')));
+          for(let i=0;i<pix.length;i+=4){const k=[pix[i],pix[i+1],pix[i+2]].join(',');if(wanted.has(k))counts[k]=(counts[k]||0)+1;}
+          return {nodes,counts};
+        }finally{host.remove();}
+      },{data:diagram,graph});
+    }
+    const branchSource=fixture('silhouette'),branchStyles=[0,1,2].map(stateColors.styleFor),coloredBranches=await paintedStates(branchSource,branchStyles);
+    const branchNodes=coloredBranches.nodes.filter(n=>n.type==='branch'),addresses=coloredBranches.nodes.filter(n=>n.type==='address');
+    assert.equal(branchNodes.length,3);assert.ok(addresses.length>=2,'actual generated Address icons');
+    for(const a of addresses){const dest=branchNodes.find(n=>n.id===a.branch);assert.ok(dest);assert.equal(a.back,dest.back);assert.equal(a.text,dest.text);assert.equal(a.text,a.style);}
+    for(const s of branchStyles)assert.ok(coloredBranches.counts[colorKey(s.iconBack)]>50,'export fills preserved');
+    const modeSource=fs.readFileSync(path.join(root,'examples/finite/finite-order.drakon'),'utf8'),modeGraph=parseRailway(modeSource,'.drakon');
+    const coloredModes=await paintedStates(modeSource,modeGraph.nodes.map((_,i)=>stateColors.styleFor(i)));
+    const modeCases=new Map(coloredModes.nodes.filter(n=>n.type==='case').map(n=>[n.content,n]));assert.equal(modeCases.size,modeGraph.nodes.length);
+    const transitionNodes=coloredModes.nodes.filter(n=>n.type==='action');assert.ok(transitionNodes.length>=2);
+    for(const n of transitionNodes){const target=modeCases.get(n.content.replace(/^Переход:\s*/u,''));assert.ok(target);assert.equal(n.back,target.back);assert.equal(n.text,target.text);assert.equal(n.style,n.text);}
+    assert.ok(coloredModes.nodes.every(n=>stateColors.contrast(n.back,n.text)>=4.5));
+    await page.locator('#reset').click();await page.locator('#theme').selectOption('auto');
+    checked('State colors in both themes and PNG; actual generated Addresses and formal transition glyphs match their destination labels');
     for(const f of heads) await show(f,fixture(f));
     assert.ok(await page.locator('#warning').isHidden());
     assert.ok(await page.locator('#notes').isHidden());

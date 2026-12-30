@@ -41,7 +41,7 @@
     return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
   }
   const config = {
-    canSelect:false, allowResize:false, canvasIcons:true, textFormat:'plain', compactSkewers:true,
+    canSelect:false, allowResize:false, canvasIcons:true, textFormat:'plain', compactSkewers:true,stateColors:true,
     yes:'Да', no:'Нет', end:'Конец', exit:'Выход', branch:'Ветка',
     startEditContent(){}, showContextMenu(){},
     getCursorForItem(primitive){hoveredId=primitive?.type==='header'?null:primitive?.id;return rootToggles.has(String(primitive?.id))?'pointer':'grab';},
@@ -283,7 +283,7 @@
           try{
             const w=createDrakonWidget(),{preview,...diagram}=target.diagram;
             childWidgets.set(p,w);canvas.append(w.render(Math.max(1,Math.floor(canvas.getBoundingClientRect().width)),420,childConfig));
-            Promise.resolve(w.setDiagram('preview',diagram,noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();readyWidgets.add(w);updateExportButton();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
+            Promise.resolve(w.setDiagram('preview',window.DrakonStateColors.colorize(diagram,target.graph),noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();readyWidgets.add(w);updateExportButton();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
           }catch(e){note(body,e.message);}
           if(scroll)card.scrollIntoView({block:'nearest'});
         }
@@ -375,7 +375,7 @@
           }
           if(!initial&&selectionChanged)area.replaceChildren(widget.render(...measure(),config));
           const {preview,...diagram}=doc.diagram;
-          await widget.setDiagram('preview',diagram,noEdit,false);readyWidgets.add(widget);
+          await widget.setDiagram('preview',window.DrakonStateColors.colorize(diagram,doc.graph),noEdit,false);readyWidgets.add(widget);
           current = diagram;
           
           updateNotes(preview,diagram.items);
@@ -440,7 +440,7 @@
         const {preview,...diagram}=location().diagram;
         pngWidget??=createDrakonWidget();
         pngWidget.render(1,1,{...config,canSelect:false,theme:semanticTheme(effectiveTheme()),onZoomChanged(){},getCursorForItem(){return 'default';},onItemClick(){}});
-        await pngWidget.setDiagram('png',diagram,noEdit,false);
+        await pngWidget.setDiagram('png',window.DrakonStateColors.colorize(diagram,location().graph),noEdit,false);
         const box=pngWidget.getDiagramBox(),scale=rasterScale(box.width,box.height);
         if(!(scale>0))throw Error('Схема слишком большая для PNG');
         canvas=pngWidget.exportCanvas(Math.floor(scale*10000+0.5));

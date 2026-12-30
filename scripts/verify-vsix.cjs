@@ -11,7 +11,7 @@ const pkg = require('../package.json');
 const output = path.join(ROOT,'dist',pkg.name+'-'+pkg.version+'.vsix');
 const runtime = [
   'package.json','src/diagram.js','src/extension.js','src/html.js','src/hierarchy.js','src/png.js','src/logic-analysis.js','src/model-check.js','src/petri-projection.js','src/petri-preview.js','media/petri-model.js','media/petri-view.js','media/petri.css',
-  'media/preview.js','media/preview.css','media/vendor/drakonwidget.js',
+  'media/preview.js','media/state-colors.js','media/preview.css','media/vendor/drakonwidget.js',
   'src/railway-programming-preview.js','media/railway-programming-engine.js','media/railway-programming-diagram.js','media/railway-programming-view.js','media/railway-programming.css','railway-programming/LICENSE','railway-programming/NOTICE.md',
   'src/railway-graph.js','media/railway-layout.js','media/railway-raster.js','media/railway-view.js','media/railway.css','media/railway-LICENSE.txt','media/railway-NOTICE.md',
   'media/vendor/NOTICE.md','media/vendor/UNLICENSE',
@@ -73,7 +73,7 @@ function validateEntries(entries) {
   assert.ok(included===readme || included===readmeWithAbsoluteLinks(readme),
     'README differs beyond the allowed relative link rewrite.');
   assert.equal(sha256(entries.get('extension/media/vendor/drakonwidget.js')),
-    'bb09b3a41cd45af1a5edb229cce8a57ebaf02e298f51437bf39766cb09a73a85',
+    'f70fa95eb8057261cfb0e9f0ca4110869157c65d2501480137fed12814cfc3d9',
     'Pinned DrakonWidget derivative bytes changed');
   const m = JSON.parse(entries.get('extension/package.json').toString('utf8'));
   assert.equal(m.name,'vscode-drakon-railway-petri-model-checker');
