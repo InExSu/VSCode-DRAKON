@@ -9,6 +9,7 @@ const {resolveHierarchy,readStandaloneModel} = require('./hierarchy');
 const {createPngSaver}=require('./png');
 const {analyzeLogic}=require('./logic-analysis');
 const {checkModel}=require('./model-check');
+const {generate:generateConformance,compare:compareConformance,LIMITS:conformanceLimits}=require('./conformance');
 const {projectPetri}=require('./petri-projection');
 const {createPetriProvider}=require('./petri-preview');
 const {createRailwayProgrammingProvider}=require('./railway-programming-preview');
@@ -45,7 +46,7 @@ class DrakonPreviewProvider {
     const {webview} = panel;
     const media = vscode.Uri.joinPath(this.extensionUri,'media');
     webview.options = {enableScripts:true,localResourceRoots:[media],enableCommandUris:false};
-    let disposed = false, ready = false, revision = 0, timer, analysisSnapshot;
+    let disposed = false, ready = false, revision = 0, timer, analysisSnapshot, conformanceSnapshot, conformanceBusy=false;
     const same = uri => uri.toString() === document.uri.toString();
     const subscriptions = [];
     const related=uri=>document.uri.fsPath&&uri.scheme==='file'&&uri.fsPath&&require('node:path').dirname(uri.fsPath)===require('node:path').dirname(document.uri.fsPath)&&/(?:\.drakon(?:\.json)?|\.dsl|\.model\.json|[\\/]hierarchy\.json)$/.test(uri.fsPath);
@@ -77,6 +78,7 @@ class DrakonPreviewProvider {
         }
       }
       if(disposed||version!==revision)return;
+      conformanceSnapshot=undefined;
       analysisSnapshot={revision:version,sourceText,dsl,hierarchy,standaloneModel,modelError,diagnostic:graph?.profile==='diagnostic'};
       void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText,dsl,railwayError,graph}
         : {type:'document',revision:version,diagram,sourceText,hierarchy,graph,dsl,railwayError})).catch(()=>{});
@@ -125,6 +127,58 @@ class DrakonPreviewProvider {
       catch(e){report={status:'unsupported',profile:'unknown',title:'Схема',entry:null,nodeCount:0,edgeCount:0,findings:[{level:'unknown',code:'analysis-error',text:'Не удалось завершить анализ: '+String(e.message).slice(0,200),refs:[]}],omitted:0,limitations:['Отсутствие замечаний не доказывает правильность программы.']};}
       if(!disposed&&message.revision===revision)void Promise.resolve(webview.postMessage({type:'logicResult',revision:message.revision,requestId:message.requestId,machine:message.machine,report})).catch(()=>{});
     }
+    async function conformanceSelected(message){
+      // User chooses each file via native dialogs. The webview never supplies
+      // paths, expected results, source, executable code or arbitrary bytes.
+      if(!ready||disposed||conformanceBusy||!analysisSnapshot||message.revision!==revision||message.revision!==analysisSnapshot.revision||
+        analysisSnapshot.diagnostic||!Number.isSafeInteger(message.requestId)||message.requestId<=0||
+        Object.keys(message).some(k=>!['type','requestId','revision','machine','maxStates'].includes(k)))return;
+      const generate=message.type==='conformanceGenerate',root=message.machine===null;
+      if(!Number.isInteger(message.maxStates)||Object.keys(message).length!==5)return;
+      const {hierarchy,sourceText,dsl,standaloneModel}=analysisSnapshot;
+      if(!root&&(typeof message.machine!=='string'||!hierarchy?.machines||!Object.hasOwn(hierarchy.machines,message.machine)))return;
+      const entry=hierarchy?.machines?.[root?hierarchy?.root:message.machine];
+      const current=()=>!disposed&&message.revision===revision;
+      const send=result=>{if(current())void Promise.resolve(webview.postMessage({type:'conformanceResult',revision:message.revision,requestId:message.requestId,machine:message.machine,result})).catch(()=>{});};
+      const fs=require('node:fs/promises'),path=require('node:path');
+      conformanceBusy=true;
+      try{
+        if(generate){
+          conformanceSnapshot=undefined;
+          const plan=generateConformance(root?sourceText:entry?.sourceText,{dsl,contract:entry?.modelContract??(root?standaloneModel:undefined),domains:entry?.modelDomains,maxStates:message.maxStates});
+          if(plan.status!=='ready'){send(plan);return;}
+          if(document.uri.scheme!=='file'||!document.uri.fsPath){send({status:'unsupported',reason:'Для сохранения нужен локальный файл схемы.'});return;}
+          const base=path.basename(document.uri.fsPath).replace(/\.drakon(?:\.json)?$|\.dsl$/i,'');
+          const uri=await vscode.window.showSaveDialog({defaultUri:vscode.Uri.joinPath(document.uri,'..',base+'.w-tests.json'),filters:{'W tests':['json']},saveLabel:'Сохранить W-тесты'});
+          if(!current())return;
+          if(!uri){send({status:'cancelled',reason:'Сохранение отменено.'});return;}
+          if(uri.scheme!=='file'||!uri.fsPath||!uri.fsPath.endsWith('.w-tests.json'))throw Error('Выберите новый локальный файл *.w-tests.json');
+          // Exclusive create: never overwrite a model, source or existing test.
+          const data=JSON.stringify(plan.suite)+'\n';
+          if(Buffer.byteLength(data)>conformanceLimits.bytes)throw Error('Набор превышает предел размера.');
+          await fs.writeFile(uri.fsPath,data,{flag:'wx'});
+          if(!current())return;
+          conformanceSnapshot={revision,messageMachine:message.machine,plan};
+          send({status:'saved',reason:'Набор сохранён. Запустите доверенный адаптер отдельно и импортируйте наблюдения.',cases:plan.suite.cases.length,totalSteps:plan.totalSteps,bound:plan.suite.implementationStateBound,variants:plan.suite.variants});
+        }else{
+          if(!conformanceSnapshot||conformanceSnapshot.revision!==revision||conformanceSnapshot.messageMachine!==message.machine||conformanceSnapshot.plan.suite.implementationStateBound!==message.maxStates){
+            const plan=generateConformance(root?sourceText:entry?.sourceText,{dsl,contract:entry?.modelContract??(root?standaloneModel:undefined),domains:entry?.modelDomains,maxStates:message.maxStates});
+            if(plan.status!=='ready'){send(plan);return;}
+            conformanceSnapshot={revision,messageMachine:message.machine,plan};
+          }
+          const uris=await vscode.window.showOpenDialog({canSelectMany:false,canSelectFiles:true,canSelectFolders:false,filters:{'W results':['json']},openLabel:'Сравнить наблюдения'});
+          if(!current())return;
+          const uri=uris?.[0];if(!uri){send({status:'cancelled',reason:'Сравнение отменено.'});return;}
+          if(uri.scheme!=='file'||!uri.fsPath||!uri.fsPath.endsWith('.w-results.json'))throw Error('Выберите локальный файл *.w-results.json');
+          const st=await fs.lstat(uri.fsPath);
+          if(!st.isFile()||st.size>conformanceLimits.bytes)throw Error('Недопустимый размер файла наблюдений.');
+          const data=await fs.readFile(uri.fsPath);if(data.length>conformanceLimits.bytes)throw Error('Размер файла изменился.');
+          if(!current())return;
+          send(compareConformance(conformanceSnapshot.plan,JSON.parse(data.toString('utf8'))));
+        }
+      }catch(e){send({status:'incomplete',reason:String(e.message).slice(0,250)});}
+      finally{conformanceBusy=false;}
+    }
     async function openNativeSource(message){
       if(!ready||disposed||!analysisSnapshot||analysisSnapshot.dsl||message.revision!==revision||message.revision!==analysisSnapshot.revision||
         Object.keys(message).length!==3||!Object.hasOwn(message,'machine'))return;
@@ -147,6 +201,7 @@ class DrakonPreviewProvider {
       else if(message?.type==='savePng')void exportPng(message);
       else if(message?.type==='openSource')void openNativeSource(message).catch(()=>{});
       else if(message?.type==='analyzeLogic'||message?.type==='projectPetri')analyzeSelected(message);
+      else if(message?.type==='conformanceGenerate'||message?.type==='conformanceCompare')void conformanceSelected(message);
       // No source writes, execution, URLs, clipboard or arbitrary commands.
     }));
     subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{

@@ -1102,6 +1102,37 @@ async function run(){
     await page.waitForFunction(()=>!document.querySelectorAll('.witness-track').length);
     await page.getByRole('button',{name:'Исходник',exact:true}).click();assert.equal(await page.locator('#source-text').textContent(),modelSource);
     checked('Finite model counterexample shows exact source routes and steps, distinct themes, zoom/wrap/optimization persist, clear and new revision remove it');
+    // The W-method host exports only a chosen suite; the webview sends no
+    // path/model. Imported observations show the *expected* route.
+    {
+      await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+      await logicButton.click();const req=await requestAfter(modelAgain.requestId);
+      const fixed=structuredClone(contract);fixed.rules['Установить резерв'].set.reserved=true;
+      await deliver(req,{...analyze(modelSource,{dsl:true,contract:fixed}),modelCheck:modelCheck(modelSource,{dsl:true,contract:fixed})});
+      const wGenerate=page.locator('#conformance-generate'),wCompare=page.locator('#conformance-compare'),bound=page.locator('#conformance-bound');
+      await page.waitForFunction(()=>!document.querySelector('#conformance-bound').disabled);
+      assert.ok(await wGenerate.isDisabled());await bound.fill('4');assert.ok(!await wGenerate.isDisabled());
+      await wGenerate.click();const generated=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='conformanceGenerate').at(-1));
+      assert.deepEqual(Object.keys(generated).sort(),['machine','maxStates','requestId','revision','type']);assert.equal(generated.maxStates,4);
+      const engine=require('../src/conformance'),plan=engine.generate(modelSource,{dsl:true,contract:fixed,maxStates:4});assert.equal(plan.status,'ready');
+      await send({type:'conformanceResult',revision:generated.revision,requestId:generated.requestId,machine:generated.machine,result:{status:'saved',reason:'Saved',cases:plan.suite.cases.length,totalSteps:plan.totalSteps,variants:plan.suite.variants}});
+      await page.waitForFunction(()=>!document.querySelector('#conformance-compare').disabled);await wCompare.click();
+      const compareRequest=await page.evaluate(()=>window.hostMessages.filter(m=>m.type==='conformanceCompare').at(-1));
+      const observed={format:'drakon-w-results-v1',suiteId:plan.suite.suiteId,cases:plan.suite.cases.map(c=>({id:c.id,initial:c.initial,outputs:structuredClone(c.outputs)}))};
+      const broken=observed.cases.find(c=>c.outputs.some(x=>x.mode==='DONE'));broken.outputs.find(x=>x.mode==='DONE').data.reserved=false;
+      const mismatch=engine.compare(plan,observed);assert.equal(mismatch.status,'mismatch');
+      await send({type:'conformanceResult',requestId:compareRequest.requestId,revision:compareRequest.revision,machine:compareRequest.machine,result:mismatch});
+      await page.waitForFunction(()=>!document.querySelector('#conformance-route').hidden);
+      assert.match(await page.locator('#conformance-details').textContent(),/"actual"/);
+      await page.locator('#conformance-route').click();assert.ok(await logicPanel.isHidden());
+      assert.equal(await page.locator('#railway-witness-label').textContent(),'Расхождение со спецификацией');
+      assert.match(await page.locator('#railway-witness-summary').textContent(),/ожидаемый маршрут/);
+      assert.deepEqual(await page.locator('.witness-track').evaluateAll(es=>es.map(e=>e.dataset.sourceKey).sort()),mismatch.witness.steps.filter(s=>s.edgeKey).map(s=>s.edgeKey).sort());
+      await page.locator('#railway-witness-clear').click();
+      await page.getByRole('button',{name:'Исходник',exact:true}).click();
+      checked('W-method: explicit finite bound, exact host messages, imported mismatch highlights expected DRAKON route');
+    }
+
     const petriButton=page.getByRole('button',{name:'Сеть Петри',exact:true});assert.ok(await petriButton.isDisabled());
     await page.waitForFunction(r=>window.hostMessages.some(m=>m.type==='projectPetri'&&m.revision===r),rev);
     const project=await page.evaluate(r=>window.hostMessages.filter(m=>m.type==='projectPetri'&&m.revision===r).at(-1),rev);

@@ -12,10 +12,10 @@ function signal() {
   return Object.assign(handler=>{handlers.add(handler);return {dispose(){handlers.delete(handler);}};},
     {fire(value){for(const h of handlers)h(value);},get size(){return handlers.size;}});
 }
-function harness(kind="drakon") {
+function harness(kind="drakon",filename="/test/scheme."+kind) {
   const events={message:signal(),document:signal(),create:signal(),change:signal(),delete:signal(),dispose:signal()};
-  const messages=[];const file=uri('/test/scheme.'+kind);let disk=source, buffer=source, failRead=false, delayRead=0;
-  let providers=[],providerEntry,watcherDisposed=false,writes=0,dialogCalls=0,dialogResult,openSourceCalls=[],commands=new Map(),warningResult,warningCalls=0;
+  const messages=[];const file=uri(filename);let disk=source, buffer=source, failRead=false, delayRead=0;
+  let providers=[],providerEntry,watcherDisposed=false,writes=0,dialogCalls=0,dialogResult,openSourceCalls=[],commands=new Map(),warningResult,warningCalls=0,openDialogResult;
   const workspace={
     onDidChangeTextDocument:events.document,
     fs:{
@@ -29,7 +29,7 @@ function harness(kind="drakon") {
   const fake={workspace,Uri:{joinPath:(u,...xs)=>uri(u.toString()+'/'+xs.join('/'))},
     RelativePattern:class{constructor(base,pattern){this.base=base;this.pattern=pattern;}},
     ViewColumn:{Beside:-2,Active:-1},commands:{registerCommand:(id,f)=>{commands.set(id,f);return {dispose(){}}},executeCommand:async(...args)=>{openSourceCalls.push(args);}},
-    window:{tabGroups:{all:[]},showTextDocument:async(doc,opts)=>{openSourceCalls.push([doc,opts]);},showWarningMessage:async()=>{warningCalls++;return warningResult;},showSaveDialog:async options=>{dialogCalls++;return dialogResult;},registerCustomEditorProvider:(name,provider,options)=>{providers.push({name,provider,options});return {dispose(){}};}}};
+    window:{tabGroups:{all:[]},showTextDocument:async(doc,opts)=>{openSourceCalls.push([doc,opts]);},showWarningMessage:async()=>{warningCalls++;return warningResult;},showSaveDialog:async options=>{dialogCalls++;return dialogResult;},showOpenDialog:async()=>openDialogResult,registerCustomEditorProvider:(name,provider,options)=>{providers.push({name,provider,options});return {dispose(){}};}}};
   const original=Module._load;
   let extension;
   try {Module._load=function(id,...args){if(id==='vscode')return fake;return original.call(this,id,...args);};extension=require('../src/extension');}
@@ -43,7 +43,7 @@ function harness(kind="drakon") {
   providerEntry=providers.find(x=>x.name===(kind==='dsl'?'inexsu.drakonRailwayPetriModelChecker.dslPreview':kind==='railway'?'inexsu.drakonRailwayPetriModelChecker.railwayFilePreview':kind==='railway.json'?'inexsu.drakonRailwayPetriModelChecker.railwayProgrammingPreview':kind==='petri.json'?'inexsu.drakonRailwayPetriModelChecker.petriPreview':'inexsu.drakonRailwayPetriModelChecker.nativePreview'));
   providerEntry.provider.resolveCustomTextEditor(document,panel);
   return {events,panel,document,messages,providerEntry,file,
-    commands,openSourceCalls,get warningCalls(){return warningCalls;},chooseWarning(result){warningResult=result;},get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},get watcherDisposed(){return watcherDisposed;},
+    commands,openSourceCalls,get warningCalls(){return warningCalls;},chooseWarning(result){warningResult=result;},get writes(){return writes;},get dialogCalls(){return dialogCalls;},choosePng(result){dialogResult=result;},chooseResults(result){openDialogResult=result;},get watcherDisposed(){return watcherDisposed;},
     disk(value){disk=value;},buffer(value){buffer=value;},
     readFail(value){failRead=value;},delay(value){delayRead=value;}};
 }
@@ -256,4 +256,30 @@ test('legacy teaching example opens a diagnostic graph, retains bytes and cannot
  const before=h.messages.length;
  for(const type of ['analyzeLogic','projectPetri'])h.events.message.fire({type,revision:m.revision,machine:null,requestId:1});
  await sleep(50);assert.equal(h.messages.length,before);assert.equal(h.writes,0);h.events.dispose.fire();
+});
+
+test('W tests save only chosen new file; import exact external observations and highlight mismatch; stale/forged requests ignored',async()=>{
+ const os=require('node:os');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'drakon-w-host-'));const f=path.join(dir,'order.dsl');
+ const text=fs.readFileSync(path.join(__dirname,'fixtures/finite-order.dsl'),'utf8'),model=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/finite-order.model.json'),'utf8'));
+ model.rules['Установить резерв'].set.reserved=true;fs.writeFileSync(f,text);fs.writeFileSync(path.join(dir,'order.model.json'),JSON.stringify(model));
+ const h=harness('dsl',f);
+ try {
+  h.buffer(text);h.events.message.fire({type:'ready'});await sleep(250);
+  const rev=h.messages.at(-1).revision,base={revision:rev,machine:null,maxStates:4};
+  const suitePath=path.join(dir,'order.w-tests.json');h.choosePng(uri(suitePath));
+  h.events.message.fire({type:'conformanceGenerate',requestId:1,...base,path:f});await sleep(30);assert.equal(fs.existsSync(suitePath),false);
+  h.events.message.fire({type:'conformanceGenerate',requestId:2,...base});await sleep(200);
+  assert.equal(h.messages.at(-1).result.status,'saved');const suite=JSON.parse(fs.readFileSync(suitePath,'utf8'));
+  assert.equal(suite.format,'drakon-w-tests-v1');assert.equal(fs.readFileSync(f,'utf8'),text);
+  const before=fs.readFileSync(suitePath,'utf8');h.events.message.fire({type:'conformanceGenerate',requestId:3,...base});await sleep(100);
+  assert.equal(h.messages.at(-1).result.status,'incomplete');assert.equal(fs.readFileSync(suitePath,'utf8'),before);
+  const observed={format:'drakon-w-results-v1',suiteId:suite.suiteId,cases:suite.cases.map(c=>({id:c.id,initial:c.initial,outputs:structuredClone(c.outputs)}))};
+  const chosen=observed.cases.find(c=>c.outputs.some(x=>x.mode==='DONE'));chosen.outputs.find(x=>x.mode==='DONE').data.reserved=false;
+  const resultPath=path.join(dir,'order.w-results.json');fs.writeFileSync(resultPath,JSON.stringify(observed));h.chooseResults([uri(resultPath)]);
+  h.events.message.fire({type:'conformanceCompare',requestId:4,...base});await sleep(200);
+  assert.equal(h.messages.at(-1).result.status,'mismatch');assert.equal(h.messages.at(-1).result.witness.kind,'conformance');
+  h.document.isDirty=true;h.buffer(text+'\n');h.events.document.fire({document:h.document});await sleep(220);
+  const count=h.messages.length;h.events.message.fire({type:'conformanceCompare',requestId:5,...base});await sleep(100);assert.equal(h.messages.length,count);
+  assert.equal(fs.readFileSync(f,'utf8'),text);assert.equal(h.writes,0);
+ }finally{h.events.dispose.fire();fs.rmSync(dir,{recursive:true,force:true});}
 });

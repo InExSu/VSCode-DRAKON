@@ -53,12 +53,33 @@
   const logicModel=byId('logic-model');
   const logicButton=byId('logic-analysis'),logicPanel=byId('logic-panel'),logicSummary=byId('logic-summary'),logicFindings=byId('logic-findings'),logicLimits=byId('logic-limit-list');
   let logicOpen=false,logicKey,logicRequest=0,logicMachine=null;
+  const wBound=byId('conformance-bound'),wGenerate=byId('conformance-generate'),wCompare=byId('conformance-compare'),wStatus=byId('conformance-status'),wDetails=byId('conformance-details'),wRoute=byId('conformance-route');
+  let wRequest=0,wReady=false,wBusy=false,wWitness=null;
+  function wControls(){wBound.disabled=!wReady||wBusy;const n=Number(wBound.value);wGenerate.disabled=!wReady||wBusy||!wBound.value||!Number.isInteger(n)||n<1||n>64;wCompare.disabled=wGenerate.disabled;}
+  function wReset(reason='Нет проверенной конечной модели.'){wRequest++;wReady=false;wBusy=false;wWitness=null;wRoute.hidden=true;wDetails.hidden=true;wDetails.textContent='';wStatus.textContent=reason;wControls();}
+  wBound.addEventListener('input',wControls);
+  function wSend(type){if(type==='conformanceGenerate'?wGenerate.disabled:wCompare.disabled)return;
+    wBusy=true;wRoute.hidden=true;wWitness=null;wDetails.hidden=true;
+    wStatus.textContent=type==='conformanceGenerate'?'Строю полный набор тестов…':'Сравниваю наблюдения…';wControls();
+    const m={type,requestId:++wRequest,revision:renderedRevision,machine:logicMachine};
+    m.maxStates=Number(wBound.value);
+    api.postMessage(m);
+  }
+  wGenerate.onclick=()=>wSend('conformanceGenerate');wCompare.onclick=()=>wSend('conformanceCompare');
+  wRoute.onclick=()=>{if(!wWitness)return;viewMode='railway';updateView();if(railway.setWitness(wWitness)){toggleLogic(false);railway.fit();}};
+  function wResult(result){
+    wBusy=false;wStatus.textContent=result.reason||'Нет результата.';
+    if(result.status==='saved'){wStatus.textContent+=' Тестов: '+result.cases+', шагов: '+result.totalSteps+'.';wDetails.hidden=false;wDetails.textContent=JSON.stringify(result.variants,null,2);}
+    if(result.status==='matched')wStatus.textContent+=' Тестов: '+result.cases+'.';
+    if(result.status==='mismatch'){wWitness=result.witness;wRoute.hidden=!wWitness;wDetails.hidden=false;wDetails.textContent=JSON.stringify({test:result.caseId,input:result.input,step:result.step,expected:result.expected,actual:result.actual},null,2);}
+    wControls();
+  }
   function refreshLogic(loc){
     logicButton.disabled=renderedRevision<0||loc.graph?.profile==='diagnostic';
     if(logicButton.disabled&&logicOpen){logicOpen=false;logicPanel.hidden=true;logicButton.setAttribute('aria-pressed','false');}
     if(!logicOpen||logicButton.disabled)return;
     const key=JSON.stringify([renderedRevision,loc.key]);if(key===logicKey)return;
-    logicKey=key;logicMachine=loc.path.length?loc.trail.at(-1):null;
+    logicKey=key;logicMachine=loc.path.length?loc.trail.at(-1):null;wReset('Проверяю конечную модель…');
     byId('logic-title').textContent='Анализ логики'+(loc.trail.length?' · '+loc.trail.join(' / '):'');
     logicPanel.dataset.state='loading';logicSummary.textContent='Проверяю текущую схему…';
     logicFindings.replaceChildren();logicLimits.replaceChildren();logicModel.replaceChildren();
@@ -70,6 +91,7 @@
     const profile={modes:'Управляющие состояния',flow:'Явные связи иконок','flow-fallback':'Только структура иконок (модель состояний неполна)'}[report.profile]||'';
     logicSummary.textContent=status+(profile?' '+profile+'. Узлы: '+report.nodeCount+', переходы: '+report.edgeCount+'. Начало: '+(report.entry??'не подтверждено')+'.':'');
     showModel(report.modelCheck);
+    wReady=report.modelCheck?.status==='complete';wStatus.textContent=wReady?'Укажите доказанную верхнюю границу состояний реализации.':'Тесты W доступны только для полностью проверенной конечной модели.';wControls();
     const groups=[['structural','Структурные факты'],['warning','Предупреждения'],['unknown','Не проверено'],['info','Наблюдения']];
     logicFindings.replaceChildren();
     const findings=Array.isArray(report.findings)?report.findings:[];
@@ -115,7 +137,7 @@
   }
   function toggleLogic(open){
     logicOpen=open;logicPanel.hidden=!open;logicButton.setAttribute('aria-pressed',String(open));logicKey=undefined;
-    if(open){refreshLogic(location());byId('logic-close').focus();}else{logicRequest++;logicButton.focus();}
+    if(open){refreshLogic(location());byId('logic-close').focus();}else{logicRequest++;wReset();logicButton.focus();}
   }
   logicButton.addEventListener('click',()=>toggleLogic(!logicOpen));
   byId('logic-close').addEventListener('click',()=>toggleLogic(false));
@@ -351,7 +373,7 @@
       while (pending) {
         const doc = pending; pending = undefined;
         if (doc.revision <= renderedRevision) continue;
-        railway.setWitness(null);invalidatePetri();
+        railway.setWitness(null);invalidatePetri();wReset();
         renderedRevision = doc.revision;
         const wasDsl=dsl;dsl=Boolean(doc.dsl);document.body.dataset.sourceFormat=dsl?'dsl':'native';
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;
@@ -479,6 +501,10 @@
         if(petriProjection.status==='ready'&&petriProjection.variants?.length){petriCapability('ready');refreshPetri(location());}
         else{petriCapability('unsupported',petriProjection.reason);clearPetriView();leaveUnsupportedPetri();}
       }
+      return;
+    }
+    if(doc?.type==='conformanceResult'){
+      if(logicOpen&&doc.requestId===wRequest&&doc.revision===renderedRevision&&doc.machine===logicMachine&&doc.result)wResult(doc.result);
       return;
     }
     if(doc?.type==='logicResult'){
