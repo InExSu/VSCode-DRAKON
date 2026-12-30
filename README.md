@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.14.2-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.14.3-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Русский** · [English](README.en.md)
 
-**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Скачать DRAKON Railway, Petri & Model Checker 0.14.2 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.14.2/vscode-drakon-railway-petri-model-checker-0.14.2.vsix)**
+**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Скачать DRAKON Railway, Petri & Model Checker 0.14.3 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.14.3/vscode-drakon-railway-petri-model-checker-0.14.3.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Дракон и русалка над океаном" width="420">
@@ -18,7 +18,15 @@
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/vscode-preview.png" alt="Просмотр ДРАКОН-схемы в VS Code" width="900">
 
-## Railway Programming — исполняемая железная дорога — 0.14.2
+Компактный силуэт: одинаковый цвет состояния и адресов перехода к нему (сверху и снизу). Снимки получены из реального веб-представления расширения на демонстрационных данных.
+
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/drakon-state-colors-dark.png" alt="Тот же силуэт в тёмной теме" width="900">
+
+## Railway Programming — исполняемая железная дорога — 0.14.3
+
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/railway-dispatch.png" alt="Исполняемая железная дорога и диспетчерская после резервирования товара" width="900">
+
+Диспетчерская показывает фактическое состояние после события, разрешённые переходы и данные.
 
 Рекомендуемый формат новых моделей — [`*.railway`](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order.railway), это тот же JSON-контракт v1. В 0.11.0 такой файл открывается сразу в **DRAKON Preview — Railway Programming**; текстовый просмотр можно выбрать через **Reopen Editor With… → Text Editor**, а нужный редактор назначить через **Configure Default Editor** для `*.railway`. В 0.10.0 и для совместимости используйте [examples/order.railway.json](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order.railway.json) через **Reopen Editor With… → DRAKON Preview — Railway Programming**. В отличие от структурной карты ДРАКОН, это один поезд (состояние + конечные данные), события и строго определённые пути; канонический язык, скилл, сценарии и генерация JS развиваются в [RailWay-Code-based-visual-program-design](https://github.com/InExSu/RailWay-Code-based-visual-program-design). Расширение использует проверенный снимок того же исполнителя. Для `*.railway.json` и обычного `*.json` текстовый редактор остаётся по умолчанию. Выберите событие, нажмите «Отправить», затем «Назад» / «Вперёд» для точного воспроизведения. Зелёный сигнал — единственный разрешённый путь для события; красный — блокировка или неоднозначность. При последних двух случаях состояние и эффекты не меняются. «Анализ логики» проверяет достижимые конфигурации; «Показать контрпример» подсвечивает реальные ID пути и позволяет пройти его шагами.
 
@@ -31,6 +39,12 @@
 Станция — состояние, событие — вход, который выбирает переход. В диспетчерской отображается имеющийся `stations[].label` и точный ID станции. Для событий добавьте необязательный авторский словарь `"eventLabels": {"reserve": "Зарезервировать товар", "paid": "Получить оплату"}` в корень JSON. Ключи — объявленные `tracks[].on`, непустые подписи до 128 символов; подписи в выпадающем списке, светофорах, трассе и контрпримерах показываются с исходным ID. При отсутствии подписи виден ID, без автоматического перевода. Блок «Точные данные и ID (JSON)» сохраняет машинные значения. Примеры: [русский](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order-labeled.ru.railway), [английский](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order-labeled.en.railway). Это только метаданные представления, не изменяют проверку или диспетчеризацию. Старые модели остаются валидными в новой версии; добавляйте eventLabels только после установки 0.12.0 или новее: старый строгий парсер 0.11.0 отвергает новое поле.
 
 [Канонический контракт](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/docs/contract.md) · [Скилл для ИИ-агентов](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/skills/railway-programming/SKILL.md) · [История переноса](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/NOTICE.md). Локальный CLI зафиксированного снимка использует тот же исполнитель и принимает оба расширения: `node railway-programming/src/cli.mjs check examples/order.railway`; `node railway-programming/src/cli.mjs run examples/order.railway reserve paid finish`.
+
+## Что нового в 0.14.3
+
+- Компактная ширина иконок по содержимому лианы вместо фиксированных 400 px.
+- Автоматический цвет состояний и соответствующих адресов с контрастным текстом.
+- Свежие снимки ДРАКОН, структурной и исполняемой железной дороги, иерархии, контрпримера и сети Петри.
 
 ## Что нового в 0.14.2
 
@@ -63,7 +77,7 @@
 - Одинаковый общий рендер Railway, CLI SVG и PNG: значки станций, депо, флаги конечных, условие и действие; полная подсветка выбранной трассы контрпримера.
 - Масштаб, прокрутка, панорама и «Вписать» для исполняемой железной дороги. Экспорт не зависит от масштаба.
 
-## Что работает в версии 0.14.2
+## Что работает в версии 0.14.3
 
 ### Переход с 0.8.0
 
@@ -87,9 +101,13 @@
 
 Режимы одной вкладки: **ДРАКОН** (DRAKON) · **Железная дорога** (Railway) · **Сеть Петри** (для формального автомата). Только DSL имеет дополнительный режим «Исходник». Нативный вид на DrakonWidget сохраняет выравнивание каждой лианы. Ширина её иконок выбирается по самой широкой подписи, в прежних пределах 100–400 px, а не принудительно 400 px. Шрифт и исходная схема не изменяются; длинные подписи по-прежнему переносятся по словам, PNG сохраняет ту же компактную геометрию. Цвета назначаются автоматически состояниям: заголовок лианы и её адреса (в том числе сгенерированные), а в формальном диспетчере — `case` и точные `Переход: ИМЯ`, имеют цвет целевого состояния. Цвет текста автоматически чёрный либо белый с контрастом не ниже 4,5:1. Обычные вопросы и действия сохраняют прежнюю палитру. Это визуальная подсказка, а не трактовка результата как успеха/ошибки; исходные имена и код не меняются. Железная дорога — функциональность [DRAKON Railway 0.1.3](https://github.com/InExSu/VS-Code_DRAKON-2-RailWay/tree/ef06be20fe53dec3b6ad97be4fce3e78bb15cec8) в том же редакторе: станции и реальные связи, одинарные линии с выборочными стрелками, точные условия/направление/действия при выборе рельсов, «Змейка» ↔ «Выпрямить», «Оптимизировать» ↔ «Исходный вид». Оптимизация измеряет пересечения SVG-путей и принимает только уменьшение без роста наложений (до 100 узлов, 120 связей, 24 вариантов; не глобальный оптимум). У реального `fulfillment` 2 → 0. Для прямого связного ациклического структурного потока (до 64 узлов, 96 связей, 128 виртуальных ячеек) дополнительно пробуется слоистая раскладка: слияния идут после всех предшественников, длинные линии получают отдельные геометрические каналы, параллельные входы/выходы — отдельные порты. В нейтральном `converging-flow` пересечения 40 → 0, наложения 2519 → 0 px. Виртуальные ячейки — только рисунок, не новые состояния. Для змейки, циклических машин и превышения лимитов сохраняется исходный поиск.
 
-<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/unified-railway.png" alt="Железная дорога в одной вкладке DRAKON Preview" width="900">
+Тот же пример «Приём заказа» в компактном режиме ЖД: домики и паровозы.
 
-<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/unified-scheme.png" alt="Та же выбранная дочерняя схема в нативном режиме" width="900">
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/unified-railway.png" alt="Компактная железная дорога" width="900">
+
+Иерархия: раскрытая дочерняя машина с цветными состояниями и переходами.
+
+<img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/unified-scheme.png" alt="Иерархия ДРАКОН" width="900">
 
 Откройте нативную схему или канонический `.dsl` через **Reopen Editor With… → DRAKON Preview** (для DSL это дополнительный редактор, не заменяет обычный текстовый). Для DSL доступны железная дорога, конечная проекция Петри при полном формальном контракте и точный исходный текст; «ДРАКОН» объясняет, что нативная геометрия отсутствует, а не подставляет другой файл. Иерархия v1 читает только соседние файлы соответствующего формата и контракты, без символьных ссылок. Вставка из любой карты ведёт к той же дочерней машине; при повторении имени нативной вставки железная дорога предлагает реальные ID, не угадывая экземпляр по подписи. «Родитель» возвращает на уровень выше. Открытие выбранного файла через «Код исходный» (или «Исходник» для DSL) само по себе не изменяет файл. Код и DSL никогда не выполняются. Сложная параллельная композиция не поддерживается как иерархический комплект. Нативный валидатор не ослаблен; структурный Railway-проектор может показать отдельно поддерживаемую карту, не рисуя неподдерживаемый native JSON.
 
@@ -246,7 +264,7 @@ npm run test:package
 npm run test:desktop
 ```
 
-Готовый архив `dist/vscode-drakon-railway-petri-model-checker-0.14.2.vsix` и контрольная сумма `.sha256` создаются локально. Паковщик, Playwright, официальный @vscode/test-electron и ZIP-проверка зафиксированы в `package-lock.json`. Для сборки ничего не публикуется и не требуется Marketplace-токен; для установки зависимостей, тестового Chromium и настольного VS Code нужен интернет. В Linux без графического сеанса запустите `xvfb-run -a npm run test:desktop`; тест создаёт отдельный одноразовый профиль и не использует пользовательские настройки/расширения. `npm run package` использует уже установленные зависимости, проверяет состав пакета, байты runtime, manifest, лицензии и SHA-256 виджета. Повторная отдельная проверка: `npm run verify:vsix`. Воспроизводимы зависимости и содержимое пакета; двоичное совпадение ZIP (время, упаковка) не обещается.
+Готовый архив `dist/vscode-drakon-railway-petri-model-checker-0.14.3.vsix` и контрольная сумма `.sha256` создаются локально. Паковщик, Playwright, официальный @vscode/test-electron и ZIP-проверка зафиксированы в `package-lock.json`. Для сборки ничего не публикуется и не требуется Marketplace-токен; для установки зависимостей, тестового Chromium и настольного VS Code нужен интернет. В Linux без графического сеанса запустите `xvfb-run -a npm run test:desktop`; тест создаёт отдельный одноразовый профиль и не использует пользовательские настройки/расширения. `npm run package` использует уже установленные зависимости, проверяет состав пакета, байты runtime, manifest, лицензии и SHA-256 виджета. Повторная отдельная проверка: `npm run verify:vsix`. Воспроизводимы зависимости и содержимое пакета; двоичное совпадение ZIP (время, упаковка) не обещается.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml) запускает Node-тесты, Chromium, проверку реального настольного VS Code и сборку на чистом checkout. Успешная проверка сохраняет VSIX и его SHA-256 как временный artifact (7 дней), который можно скачать со страницы запуска. Badge показывает фактический результат, а до первого запуска на main статус может отсутствовать. CI ничего не публикует в Marketplace и не создаёт GitHub Release.
 
