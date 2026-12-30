@@ -360,6 +360,16 @@ async function run(){
     assert.ok((await canvasColors())['51,73,91']>50,'dark lines in high contrast light theme');
     await page.evaluate(()=>{document.body.classList.remove('vscode-high-contrast-light');document.body.classList.add('vscode-light');});
     checked('Semantic groups and connecting lines visible on actual canvas in light/dark/high contrast; auto follows VS Code');
+    const legacy=fixture('legacy-rich'),legacyDiagram=parseDiagram(legacy),legacyGraph=parseRailway(legacy,'.drakon');
+    await show('legacy rich export',legacy,'Первый пункт');
+    assert.ok(!(await page.evaluate(()=>window.renderedTexts.join(' '))).includes('<li>'));
+    await send({type:'document',revision:++rev,diagram:legacyDiagram,sourceText:legacy,graph:legacyGraph});
+    await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#railway-world .node'));
+    assert.ok((await page.locator('#railway-world').textContent()).includes('Подготовка'));
+    await page.getByRole('button',{name:'ДРАКОН',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('#area canvas'));
+    checked('Legacy branch-zero title, formatted labels and structural railway render without HTML execution');
     for(const f of heads) await show(f,fixture(f));
     assert.ok(await page.locator('#warning').isHidden());
     assert.ok(await page.locator('#notes').isHidden());

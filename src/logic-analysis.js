@@ -7,7 +7,7 @@ const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v),own=(o,k)=>obje
 const CONTROL=new Set(['action','question','select','case','branch','end','loopbegin','loopend','arrow-loop','insertion','address','simpleinput','simpleoutput','input','output','shelf','process','timer','pause','ctrlstart','ctrlend','junction','parbegin','parend','comment']);
 const ANNOTATION=new Set(['header','duration','params','callout']);
 const TWO=new Set(['question','case','parbegin','junction']);
-const ROOT_FIELDS=new Set(['type','name','items','style','access','params','description']);
+const ROOT_FIELDS=new Set(['type','id','name','items','style','access','params','description']);
 const ICON_FIELDS=new Set(['type','style','content','link','hint','one','two','side','flag1','branchId','margin','secondary','left','top','width','height','px','py','zIndex']);
 const identifier=/^[A-Za-z0-9_-]{1,64}$/;
 const ordered=xs=>[...new Set(xs)];
@@ -58,6 +58,12 @@ function analyzeLogic(source,{dsl=false,contract=null}={}){
  branches.sort((a,b)=>(a.branchId??0)-(b.branchId??0));
  let completeLinks=true;
  const unknownFields=Object.keys(doc).filter(k=>!ROOT_FIELDS.has(k));
+ // Legacy file IDs are inert metadata; retain raw guard labels for analysis.
+ if(own(doc,'id')&&(typeof doc.id!=='string'||doc.id.length>8000))unknownFields.push('id');
+ if(!doc.name&&!headers.length&&typeof doc.id==='string'&&doc.id.trim()){
+  try{title=require('./diagram').parseDiagram(source).name.slice(0,300);}catch{/* invalid documents stay diagnosable */}
+ }
+
  const unknownIcons=rawItems.filter(([,n])=>Object.keys(n).some(k=>!ICON_FIELDS.has(k))).map(([id])=>ref(id));
  if(unknownFields.length||unknownIcons.length){add('unknown','unsupported-metadata','Есть неподдерживаемые поля схемы/иконок; полнота явных связей не подтверждена.',unknownIcons);completeLinks=false;}
  const rawNodes=[...map.values()].filter(n=>CONTROL.has(n.type)),rawEdges=[];

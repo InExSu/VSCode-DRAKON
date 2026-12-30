@@ -24,7 +24,7 @@ function native(doc,{evidence=false}={}){
   if(item.two&&!['question','case','parbegin','junction'].includes(n.type))fail('Unexpected second link: '+id);
   map.set(id,item);
  }
- if(headers.length!==1||ends.length!==1||!branches.length)fail('Expected one header, one end, and branches');
+ if(headers.length>1||(!headers.length&&!(typeof doc.name==='string'&&doc.name.trim()))||ends.length!==1||!branches.length)fail('Expected header or name, one end, and branches');
  branches.sort((a,b)=>a.branchId-b.branchId);
  if(new Set(branches.map(x=>x.branchId)).size!==branches.length)fail('Duplicate branchId');
  function target(id){const seen=new Set();while(map.get(id)?.type==='comment'){if(seen.has(id))fail('Comment cycle');seen.add(id);id=map.get(id).one;}if(!map.has(id)||excluded.has(map.get(id).type))fail('Invalid flow target: '+id);return id;}
@@ -34,9 +34,9 @@ function native(doc,{evidence=false}={}){
   if(n.type==='parbegin'){const out=[],seen=new Set();let id=n.id;while(id){const c=map.get(id);if(seen.has(id)||c?.type!=='parbegin')fail('Invalid parallel chain');seen.add(id);out.push({to:target(c.one),label:'parallel '+out.length,via:[id]});id=c.two;}return out;}
   return ['one','two'].filter(k=>n[k]).map(k=>({to:target(n[k]),label:n.type==='question'?(k==='one')===(n.flag1===1)?'да':'нет':n.type==='arrow-loop'?'↶':'',via:[],port:k,answer:n.type==='question'?(k==='one')===(n.flag1===1):undefined}));
  }
- const title=bounded(doc.name??headers[0].content??'DRAKON');
+ const title=bounded(doc.name??headers[0]?.content??'DRAKON');
  const dispatcher=branches.length===1?map.get(target(branches[0].one)):null;
- if(dispatcher?.type==='select'&&dispatcher.content==='Управляющее состояние'){
+ if(!doc.preview?.legacy&&dispatcher?.type==='select'&&dispatcher.content==='Управляющее состояние'){
   const modes=links(dispatcher);const modeNames=new Set(modes.map(x=>x.label));
   if(modes.some(x=>!/^[_\p{L}][_\p{L}\p{N}]*$/u.test(x.label))||modeNames.size!==modes.length)fail('Invalid mode name');
   const nodes=modes.map(m=>({id:m.label,label:m.label,kind:'station',details:[],calls:[],...(evidence?{sourceId:m.via[0]}:{})}));
@@ -126,5 +126,6 @@ function dslDocument(source){
  Object.values(items).filter(n=>n.type==='branch').reverse().forEach((n,i)=>n.branchId=i);return {doc:{type:'drakon',name:title,items},sourceLines};
 }
 function dsl(source){return native(dslDocument(source).doc);}
-function parse(source,extension){if(typeof source!=='string'||source.length>1000000)fail('File size limit');return extension==='.dsl'?dsl(source):native(JSON.parse(source));}
+function parse(source,extension){if(typeof source!=='string'||source.length>1000000)fail('File size limit');if(extension==='.dsl')return dsl(source);const doc=JSON.parse(source.replace(/^\uFEFF/,''));
+ return native(doc?.id!==undefined&&!doc.name?require('./diagram').parseDiagram(source):doc);}
 module.exports={parse,native,dsl,dslDocument};
