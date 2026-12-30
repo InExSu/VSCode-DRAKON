@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.14.4-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.15.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Русский](README.md) · **English**
 
-**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Download DRAKON Railway, Petri & Model Checker 0.14.4 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.14.4/vscode-drakon-railway-petri-model-checker-0.14.4.vsix)**
+**[GitHub Releases](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Download DRAKON Railway, Petri & Model Checker 0.15.0 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.15.0/vscode-drakon-railway-petri-model-checker-0.15.0.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Dragon and mermaid above the ocean" width="420">
@@ -22,7 +22,7 @@ Compact silhouette: a state and its incoming addresses share the same color (top
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/drakon-state-colors-dark.png" alt="The same silhouette in dark theme" width="900">
 
-## Railway Programming — executable railway — 0.14.4
+## Railway Programming — executable railway — 0.15.0
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/railway-dispatch.png" alt="Executable railway and dispatcher after stock reservation" width="900">
 
@@ -40,7 +40,7 @@ A station is a state; an event is an input selecting a transition. The dispatche
 
 [Canonical contract](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/docs/contract.md) · [Agent skill](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/skills/railway-programming/SKILL.md) · [Provenance](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/NOTICE.md). The local CLI of the pinned snapshot uses the same executor and accepts both suffixes: `node railway-programming/src/cli.mjs check examples/order.railway`; `node railway-programming/src/cli.mjs run examples/order.railway reserve paid finish`.
 
-## Conformance tests · W-method (next version)
+## Conformance tests · W-method (0.15.0)
 
 This checks the observable behavior of an independently implemented program, not just properties of its diagram. Supported: a strict finite native DRAKON mode dispatcher with a sibling `*.model.json`, or its corresponding DSL. Each reset has fixed finite declared inputs. This initial adapter has one input symbol, `step`; mode, data, terminal status and the reset snapshot must be observable through an independent test interface. A terminal repeats its observation on later steps. Arbitrary code and external effects are not modeled.
 
@@ -94,7 +94,7 @@ The generator minimizes observable Mealy behavior, constructs state/transition c
 - Shared Railway preview, CLI SVG and PNG rendering: station/depot icons, terminal flags, guard/action glyphs and complete selected counterexample path.
 - Native-style zoom, scrolling, drag pan and Fit for executable Railway. Full exports are independent of zoom.
 
-## Features in version 0.14.4
+## Features in version 0.15.0
 
 ### Migrating from 0.8.0
 
@@ -281,7 +281,7 @@ npm run test:package
 npm run test:desktop
 ```
 
-The verified `dist/vscode-drakon-railway-petri-model-checker-0.14.4.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
+The verified `dist/vscode-drakon-railway-petri-model-checker-0.15.0.vsix` and its `.sha256` checksum are created locally. The packager, Playwright, official @vscode/test-electron and ZIP checker are pinned in `package-lock.json`. Packaging publishes nothing and requires no Marketplace token. Internet access is required to install dependencies and download the test Chromium and desktop VS Code. On headless Linux run `xvfb-run -a npm run test:desktop`; the test uses a disposable isolated profile, never the user’s settings or extensions. `npm run package` uses the installed dependencies and checks the package file list, runtime bytes, manifest, licenses and the widget's SHA-256. To verify an existing build separately: `npm run verify:vsix`. The dependencies and package contents are reproducible; byte-identical ZIP archives (timestamps and compression) are not promised.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml) runs Node tests, Chromium tests, actual desktop VS Code checks and packaging on a clean checkout. A successful run stores the VSIX and its SHA-256 as a temporary artifact (7 days) which can be downloaded from that run. The badge reports the real workflow result; status may be unavailable until the first run on main. CI does not publish to Marketplace or create a GitHub Release.
 

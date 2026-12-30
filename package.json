@@ -2,7 +2,7 @@
   "name": "vscode-drakon-railway-petri-model-checker",
   "displayName": "DRAKON Railway, Petri & Model Checker",
   "description": "Offline DRAKON / DrakonHub preview: diagram, railway, finite model checking and colored Petri nets (read-only)",
-  "version": "0.14.4",
+  "version": "0.15.0",
   "publisher": "InExSu",
   "license": "MIT",
   "engines": {
