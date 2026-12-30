@@ -235,7 +235,7 @@ async function run(){
       if (url===ORIGIN+'/') return route.fulfill({contentType:'text/html',body:html});
       const files={
         '/media/vendor/drakonwidget.js':'media/vendor/drakonwidget.js',
-        '/media/preview.js':'media/preview.js','/media/state-colors.js':'media/state-colors.js',
+        '/media/preview.js':'media/preview.js','/media/diagram-folds.js':'media/diagram-folds.js','/media/state-colors.js':'media/state-colors.js',
         '/media/preview.css':'media/preview.css',
         '/media/railway.css':'media/railway.css','/media/railway-layout.js':'media/railway-layout.js','/media/railway-raster.js':'media/railway-raster.js','/media/railway-view.js':'media/railway-view.js','/media/petri.css':'media/petri.css','/media/petri-model.js':'media/petri-model.js','/media/petri-view.js':'media/petri-view.js'
       };
@@ -829,7 +829,8 @@ async function run(){
     await page.locator('#plus').click();
     const nativeZoomed=await exportPng('diagram');assert.ok(nativeZoomed.bytes.equals(native.bytes),'same complete native diagram bytes at another zoom');
     assert.deepEqual(native.info.background,[245,246,248,255]);
-    const compactPngSize=await layoutProbe(neutralDiagram,true),oldPngSize=await layoutProbe(neutralDiagram,false);
+    const folds=require('../media/diagram-folds'),markedDiagram=folds.project(neutralDiagram,folds.discover(neutralDiagram),new Set()).diagram;
+    const compactPngSize=await layoutProbe(markedDiagram,true),oldPngSize=await layoutProbe(neutralDiagram,false);
     assert.deepEqual([native.info.w,native.info.h],compactPngSize.png,'PNG uses measured compact layout');assert.ok(native.info.w<oldPngSize.png[0]);
     assert.ok(await page.locator('#json-view').isHidden());assert.ok(!await save.isDisabled());
     await page.getByRole('button',{name:'Железная дорога',exact:true}).click();
@@ -1167,6 +1168,70 @@ async function run(){
     checked('DRAKON Petri capability preflight disables loading/unsupported, cache, stale rejection, active fallback, recovery and exact final marking');
 
 
+
+    // Real native canvas: selective, nested and global fold/unfold; source
+    // and structural railway still refer to the unchanged graph.
+    const foldFixture=JSON.stringify({type:'drakon',name:'Workshop fold',items:{
+      start:{type:'branch',branchId:0,content:'Start',one:'a'},
+      a:{type:'action',content:'Collect material',one:'b'},
+      b:{type:'action',content:'Inspect material',one:'q'},
+      q:{type:'question',content:'Ready?',flag1:1,one:'done',two:'q2'},
+      done:{type:'action',content:'Pack',one:'end'},
+      q2:{type:'question',content:'Repair?',flag1:1,one:'repair',two:'reject'},
+      repair:{type:'action',content:'Repair',one:'end'},
+      reject:{type:'action',content:'Reject',one:'end'},end:{type:'end'}}});
+    const fd=parseDiagram(foldFixture),fg=parseRailway(foldFixture,'.drakon');
+    await send({type:'document',revision:++rev,diagram:fd,graph:fg,sourceText:foldFixture});
+    await page.locator('#diagram-view').click();
+    await page.waitForFunction(()=>!document.querySelector('#fold-all').hidden&&!document.querySelector('#fold-all').disabled);
+    await page.locator('#fold-summary').click();
+    assert.equal(await page.locator('#fold-buttons button').count(),3);
+    await page.evaluate(()=>window.renderedTexts=[]);
+    await page.locator('#fold-a').click();
+    await page.waitForFunction(()=>document.querySelector('#fold-a')?.getAttribute('aria-expanded')==='false'&&!document.querySelector('#fold-a').disabled);
+    assert.ok((await page.evaluate(()=>window.renderedTexts.join(' '))).includes('⊕'));
+    assert.equal(await page.locator('#fold-q').getAttribute('aria-expanded'),'true');
+    await page.locator('#fold-q2').click();
+    await page.waitForFunction(()=>document.querySelector('#fold-q2')?.getAttribute('aria-expanded')==='false'&&!document.querySelector('#fold-q2').disabled);
+    await page.locator('#fold-q').click();
+    await page.waitForFunction(()=>!document.querySelector('#fold-q2')&&!document.querySelector('#fold-all').disabled);
+    await page.locator('#fold-q').click();
+    await page.waitForFunction(()=>document.querySelector('#fold-q2')?.getAttribute('aria-expanded')==='false'&&!document.querySelector('#fold-q2').disabled);
+    await page.locator('#fold-all').click();
+    await page.waitForFunction(()=>document.querySelector('#fold-all').textContent==='Свернуть всё'&&!document.querySelector('#fold-all').disabled);
+    await page.locator('#fold-all').click();
+    await page.waitForFunction(()=>document.querySelector('#fold-all').textContent==='Развернуть всё'&&!document.querySelector('#fold-all').disabled);
+    assert.equal(await page.locator('#fold-buttons button').count(),2);
+    // Hit the actual drawn macroicon, not just its accessible companion button.
+    await page.locator('#theme').selectOption('light');
+    await page.locator('#fit-view').click();
+    const clickPoint=await page.locator('#area canvas').first().evaluate(c=>{
+      const r=c.getBoundingClientRect(),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      // The first teal insertion fill belongs to the first folded sequence.
+      for(let y=0;y<c.height-25;y++)for(let x=0;x<c.width-25;x++){
+        const i=(y*c.width+x)*4;
+        if(data[i]===216&&data[i+1]===245&&data[i+2]===238&&data[i+3]===255)
+          return {x:r.x+(x+15)*r.width/c.width,y:r.y+(y+20)*r.height/c.height};
+      }
+      return null;
+    });
+    assert.ok(clickPoint,'collapsed macroicon marker is drawn');
+    await page.mouse.click(clickPoint.x,clickPoint.y);
+    await page.waitForFunction(()=>document.querySelector('#fold-a')?.getAttribute('aria-expanded')==='true'&&!document.querySelector('#fold-all').disabled);
+    await page.locator('#fold-a').click();
+    await page.waitForFunction(()=>document.querySelector('#fold-a')?.getAttribute('aria-expanded')==='false'&&!document.querySelector('#fold-all').disabled);
+    const foldedPng=await exportPng('diagram');
+    await page.locator('#railway-view').click();assert.ok(await page.locator('#fold-all').isHidden());
+    assert.equal(await page.locator('#railway-world .edge').count(),fg.edges.length);
+    await page.locator('#diagram-view').click();
+    assert.equal(await page.locator('#fold-all').textContent(),'Развернуть всё');
+    await page.locator('#fold-all').click();
+    await page.waitForFunction(()=>document.querySelector('#fold-all').textContent==='Свернуть всё'&&!document.querySelector('#fold-all').disabled);
+    const fullPng=await exportPng('diagram');
+    assert.ok(fullPng.info.h>foldedPng.info.h||fullPng.info.w>foldedPng.info.w);
+    await send({type:'document',revision:++rev,diagram:fd,graph:fg,sourceText:foldFixture});
+    await page.waitForFunction(()=>document.querySelector('#fold-all').textContent==='Свернуть всё'&&!document.querySelector('#fold-all').disabled);
+    checked('Native blocks: selective and nested folding, global restore, exact projection PNG, railway unaffected and revision reset');
 
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(await page.evaluate(()=>window.cspViolations??[]),[]);

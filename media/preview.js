@@ -9,6 +9,8 @@
   const hierarchyArea=byId('hierarchy');
   let hierarchy, rootToggles=new Map(),childWidgets=new Map(),hierarchyDirty=true;
   const expanded=new Set();
+  const foldStates=new Map(),foldAll=byId('fold-all'),foldList=byId('fold-list'),foldButtons=byId('fold-buttons');
+  const foldKey=path=>JSON.stringify(path);
   const sourceView=byId('source-text'), themeSelect=byId('theme');
   const controls = ['minus','reset','plus','fit-view','home'].map(byId);
   let widget, current, pending, renderedRevision = -1, running = false, layoutDirty = false, zoom = 10000;
@@ -44,8 +46,8 @@
     canSelect:false, allowResize:false, canvasIcons:true, textFormat:'plain', compactSkewers:true,stateColors:true,
     yes:'Да', no:'Нет', end:'Конец', exit:'Выход', branch:'Ветка',
     startEditContent(){}, showContextMenu(){},
-    getCursorForItem(primitive){hoveredId=primitive?.type==='header'?null:primitive?.id;return rootToggles.has(String(primitive?.id))?'pointer':'grab';},
-    onItemClick(primitive){rootToggles.get(String(primitive?.id))?.();},
+    getCursorForItem(primitive){hoveredId=primitive?.type==='header'?null:primitive?.id;return foldClickable([],current,primitive)||rootToggles.has(String(primitive?.id))?'pointer':'grab';},
+    onItemClick(primitive){if(foldClickable([],current,primitive))void changeFold([],current,String(primitive.id));else rootToggles.get(String(primitive?.id))?.();},
     onZoomChanged(value){zoom=value;if(viewMode==='diagram'&&!focus.length)byId('reset').textContent=Math.round(value/100)+'%';},
     theme:semanticTheme(effectiveTheme())
   };
@@ -170,6 +172,74 @@
       graph:entry?.graph||(root?rootGraph:undefined),error:entry?.railwayError||(root?rootRailwayError||(!rootGraph?rootError:undefined):undefined),
       text:root?sourceText:entry?.sourceText,diagram:root?current:entry?.diagram};
   }
+  function foldState(path,diagram){
+    if(!diagram)return;
+    const key=foldKey(path);let state=foldStates.get(key);
+    if(!state||state.source!==diagram){
+      state={source:diagram,blocks:window.DrakonFolds.discover(diagram),collapsed:new Set()};
+      foldStates.set(key,state);
+    }
+    return state;
+  }
+  function foldProjection(path,diagram){
+    const state=foldState(path,diagram);
+    return state&&window.DrakonFolds.project(diagram,state.blocks,state.collapsed);
+  }
+  function foldedDiagram(path,diagram,graph){
+    const state=foldState(path,diagram);const {preview,...native}=diagram;
+    return window.DrakonFolds.project(window.DrakonStateColors.colorize(native,graph),state.blocks,state.collapsed).diagram;
+  }
+  function foldClickable(path,diagram,primitive){
+    const state=foldState(path,diagram);
+    return Boolean(state?.blocks.some(b=>b.entry===String(primitive?.id)));
+  }
+  function updateFoldControls(){
+    const loc=location(),state=foldState(loc.path,loc.diagram);
+    const available=viewMode==='diagram'&&!dsl&&!renderedError&&Boolean(state?.blocks.length);
+    foldAll.hidden=foldList.hidden=!available;foldAll.disabled=running;
+    foldButtons.replaceChildren();
+    if(!available)return;
+    foldAll.textContent=state.collapsed.size?'Развернуть всё':'Свернуть всё';
+    const projection=foldProjection(loc.path,loc.diagram);
+    byId('fold-summary').textContent='Блоки схемы · '+(state.collapsed.size?state.collapsed.size+' свёрнуто / ':'')+state.blocks.length;
+    for(const block of projection.visible){
+      const button=document.createElement('button'),closed=state.collapsed.has(block.entry);
+      button.id='fold-'+block.entry;button.dataset.block=block.entry;
+      button.setAttribute('aria-expanded',String(!closed));button.disabled=running;
+      button.textContent=(closed?'⊕ ':'⊖ ')+block.label+' · '+block.nodes.length;
+      button.title=(closed?'Развернуть':'Свернуть')+' блок: '+block.label;
+      button.addEventListener('click',()=>void changeFold(loc.path,loc.diagram,block.entry));
+      foldButtons.append(button);
+    }
+  }
+  async function changeFold(path,diagram,id){
+    if(running||renderedError||viewMode!=='diagram'||!diagram)return;
+    const state=foldState(path,diagram);if(!state?.blocks.length)return;
+    if(id===null){
+      if(state.collapsed.size)state.collapsed.clear();
+      else for(const b of state.blocks)state.collapsed.add(b.entry);
+    }else if(state.collapsed.has(id))state.collapsed.delete(id);
+    else state.collapsed.add(id);
+    running=true;updateFoldControls();updateExportButton();
+    try{
+      if(!path.length){
+        await widget.setDiagram('preview',foldedDiagram([],current,rootGraph),noEdit,false);
+        widget.setZoom(zoom);widget.goHome();widget.redraw();
+        const visible=Object.keys(foldProjection([],current).diagram.items).length,total=Object.keys(current.items).length;
+        setStatus(visible===total?total+' иконок':visible+' из '+total+' иконок');
+      }else renderHierarchy();
+    }catch(error){
+      // A renderer problem must not destroy the valid original preview.
+      state.collapsed.clear();
+      if(!path.length)await widget.setDiagram('preview',window.DrakonStateColors.colorize(current,rootGraph),noEdit,false);
+      setStatus('Сворачивание недоступно: '+error.message);
+    }finally{
+      running=false;updateFoldControls();updateExportButton();
+      if(layoutDirty){layoutDirty=false;resize();}
+      if(pending)void renderLatest();
+    }
+  }
+  foldAll.addEventListener('click',()=>{const loc=location();void changeFold(loc.path,loc.diagram,null);});
   function setFocus(path,scroll=false){
     focus=[...path];const loc=location();
     for(let i=1;i<=loc.path.length;i++){const key=hierarchy.root+'/'+loc.path.slice(0,i).join('/');if(!expanded.has(key))hierarchyDirty=true;expanded.add(key);}
@@ -254,7 +324,7 @@
     byId('json-view').setAttribute('aria-pressed',String(json));byId('petri-view').setAttribute('aria-pressed',String(petri));
     if(rail){railway.show(loc.graph,loc,loc.error||(!loc.graph?'Железнодорожная проекция недоступна.':undefined));byId('reset').textContent=railZoomLabel(railway.getScale());}
     else byId('reset').textContent=Math.round((focusedWidget()?.getZoom()||zoom)/100)+'%';
-    enable(valid);refreshLogic(loc);refreshPetri(loc);
+    enable(valid);updateFoldControls();refreshLogic(loc);refreshPetri(loc);
   }
   function applyTheme() {
     const mode=effectiveTheme();
@@ -302,12 +372,12 @@
           body.append(heading,canvas,nested);
           const childToggles=cards(nested,link.machine,[...ancestors,link.machine],p);
           const childConfig={...config,canSelect:true,theme:semanticTheme(effectiveTheme()),
-            onZoomChanged(value){if(viewMode==='diagram'&&hierarchy?.root+'/'+focus.join('/')===p)byId('reset').textContent=Math.round(value/100)+'%';},getCursorForItem(prim){return childToggles.has(String(prim?.id))?'pointer':'grab';},
-            onItemClick(prim){childToggles.get(String(prim?.id))?.();}};
+            onZoomChanged(value){if(viewMode==='diagram'&&hierarchy?.root+'/'+focus.join('/')===p)byId('reset').textContent=Math.round(value/100)+'%';},getCursorForItem(prim){return foldClickable(p.split('/').slice(1),target.diagram,prim)||childToggles.has(String(prim?.id))?'pointer':'grab';},
+            onItemClick(prim){const path=p.split('/').slice(1);if(foldClickable(path,target.diagram,prim))void changeFold(path,target.diagram,String(prim.id));else childToggles.get(String(prim?.id))?.();}};
           try{
             const w=createDrakonWidget(),{preview,...diagram}=target.diagram;
             childWidgets.set(p,w);canvas.append(w.render(Math.max(1,Math.floor(canvas.getBoundingClientRect().width)),420,childConfig));
-            Promise.resolve(w.setDiagram('preview',window.DrakonStateColors.colorize(diagram,target.graph),noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();readyWidgets.add(w);updateExportButton();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
+            Promise.resolve(w.setDiagram('preview',foldedDiagram(p.split('/').slice(1),target.diagram,target.graph),noEdit,false)).then(()=>{if(canvas.isConnected){w.goHome();w.redraw();readyWidgets.add(w);updateExportButton();}}).catch(e=>{if(canvas.isConnected)note(body,e.message);});
           }catch(e){note(body,e.message);}
           if(scroll)card.scrollIntoView({block:'nearest'});
         }
@@ -373,7 +443,7 @@
       while (pending) {
         const doc = pending; pending = undefined;
         if (doc.revision <= renderedRevision) continue;
-        railway.setWitness(null);invalidatePetri();wReset();
+        railway.setWitness(null);invalidatePetri();wReset();foldStates.clear();
         renderedRevision = doc.revision;
         const wasDsl=dsl;dsl=Boolean(doc.dsl);document.body.dataset.sourceFormat=dsl?'dsl':'native';
         sourceText=typeof doc.sourceText==='string'?doc.sourceText:undefined;
@@ -395,16 +465,15 @@
         }
         try {
           const initial = !widget;
-          const select=Boolean(doc.hierarchy?.machines);
+          const {preview,...diagram}=doc.diagram;current=diagram;
+          const select=Boolean(doc.hierarchy?.machines)||Boolean(foldState([],current)?.blocks.length);
           const selectionChanged=config.canSelect!==select; config.canSelect=select;
           if (initial) {
             widget = createDrakonWidget();
             area.replaceChildren(widget.render(...measure(),config));
           }
           if(!initial&&selectionChanged)area.replaceChildren(widget.render(...measure(),config));
-          const {preview,...diagram}=doc.diagram;
-          await widget.setDiagram('preview',window.DrakonStateColors.colorize(diagram,doc.graph),noEdit,false);readyWidgets.add(widget);
-          current = diagram;
+          await widget.setDiagram('preview',foldedDiagram([],current,doc.graph),noEdit,false);readyWidgets.add(widget);
           
           updateNotes(preview,diagram.items);
           title.textContent = doc.diagram.name;
@@ -422,7 +491,7 @@
       // is not sufficient: compare the actual canvas against current area.
       const canvas=area.querySelector('canvas'),[w,h]=measure();
       if(layoutDirty||(canvas&&(canvas.width!==w||canvas.height!==h))){layoutDirty=false;resize();}
-      updateExportButton();
+      updateFoldControls();updateExportButton();
     }
   }
   enable(false);
@@ -465,10 +534,10 @@
       else{
         // Dedicated detached widget at a stable 100% render configuration:
         // the live canvas may be zoomed, panned, hovered or selecting a call.
-        const {preview,...diagram}=location().diagram;
+        const loc=location(),diagram=foldedDiagram(loc.path,loc.diagram,loc.graph);
         pngWidget??=createDrakonWidget();
         pngWidget.render(1,1,{...config,canSelect:false,theme:semanticTheme(effectiveTheme()),onZoomChanged(){},getCursorForItem(){return 'default';},onItemClick(){}});
-        await pngWidget.setDiagram('png',window.DrakonStateColors.colorize(diagram,location().graph),noEdit,false);
+        await pngWidget.setDiagram('png',diagram,noEdit,false);
         const box=pngWidget.getDiagramBox(),scale=rasterScale(box.width,box.height);
         if(!(scale>0))throw Error('Схема слишком большая для PNG');
         canvas=pngWidget.exportCanvas(Math.floor(scale*10000+0.5));

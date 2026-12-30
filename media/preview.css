@@ -95,3 +95,9 @@ body[data-diagram-theme='dark'] #warning { background: #493b17; color: #fff2cd; 
 #conformance-bound { width: 7em; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, #7776); padding: 3px; }
 #conformance-panel button { margin: 4px 2px; }
 #conformance-details { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16em; overflow: auto; }
+
+#fold-all[hidden],#fold-list[hidden]{display:none}
+#fold-list{flex:0 0 auto;padding:4px 12px;border-bottom:1px solid var(--vscode-panel-border,#b9c2c9)}
+#fold-summary{cursor:pointer}
+#fold-buttons{display:flex;flex-wrap:wrap;gap:4px;max-height:7em;overflow:auto;padding:4px 0}
+#fold-buttons button{padding:3px 7px;text-align:left;overflow-wrap:anywhere;max-width:100%}
