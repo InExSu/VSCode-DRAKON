@@ -12,6 +12,7 @@ const SIMPLE = new Set(['action','insertion','address','simpleinput','simpleoutp
   'loopbegin','loopend','arrow-loop','comment','parbegin','parend','junction',
   'branch','case','question','select']);
 const STANDALONE = new Set(['header','end','duration','callout','params']);
+const SIDE_HOST = new Set(['action','question','select','insertion','simpleinput','simpleoutput','input','output','shelf','process']);
 const TWO = new Set(['question','case','parbegin','junction']);
 const KEY = /^[A-Za-z0-9_-]{1,64}$/;
 const RESERVED = new Set(['__proto__','constructor','prototype','toString','valueOf',
@@ -82,10 +83,12 @@ function parseDiagram(input) {
     if (TWO.has(kind)) allowed.add('two');
     if (kind === 'question') allowed.add('flag1');
     if (kind === 'branch') { allowed.add('branchId'); allowed.add('margin'); }
-    if (kind === 'action') allowed.add('side');
+    if (kind === 'action' || legacy && SIDE_HOST.has(kind)) allowed.add('side');
     if (['shelf','input','output','process'].includes(kind)) allowed.add('secondary');
     if (kind === 'callout') for (const f of ['left','top','width','height','px','py','zIndex']) allowed.add(f);
-    for (const f of Object.keys(raw)) if (!allowed.has(f)) fail(label + ': неизвестное поле ' + f);
+    // Empty legacy optional links are serialized as empty strings, not edges.
+    const emptyLink = f => legacy && ['two','side'].includes(f) && raw[f]==='';
+    for (const f of Object.keys(raw)) if (!allowed.has(f) && !emptyLink(f)) fail(label + ': неизвестное поле ' + f);
     // The viewer deliberately discards source HTML/CSS, links and access flags.
     // Labels are plain canvas text, source bytes are not altered.
     const node = { type: kind, style: '' };
@@ -98,7 +101,7 @@ function parseDiagram(input) {
     if (['question','select','loopbegin'].includes(kind) && !(node.content || '').trim()) fail(label + ': отсутствует текст условия/цикла');
     if (kind === 'arrow-loop' && node.content) fail(label + ': arrow-loop не должен иметь текста');
     for (const f of ['one','two','side']) {
-      if (!own(raw,f)) continue;
+      if (!own(raw,f) || emptyLink(f)) continue;
       if (typeof raw[f] !== 'string' || !known.has(raw[f])) fail(label + ': ' + f + ' указывает на отсутствующую иконку');
       node[f] = raw[f];
     }
@@ -249,9 +252,11 @@ function parseDiagram(input) {
     for (const to of edges(id)) loopChecks.push([to,open]);
   }
   const legacyTitle = legacy && items[branches[0]].branchId===0 ? (items[branches[0]].content||'').trim() : '';
-  const name = requireText(source.name,'name') || items[headers[0]]?.content || legacyTitle || 'Схема ДРАКОН';
-  if (!headers.length && !source.name && !legacyTitle) fail('Нет заголовка: header, name или именованная ветка 0 старого формата.');
+  const legacyFileTitle = legacy ? fileId.replace(/\.drakon(?:\.json)?$/i,'').trim() : '';
+  const name = requireText(source.name,'name') || items[headers[0]]?.content || legacyTitle || legacyFileTitle || 'Схема ДРАКОН';
+  if (legacyFileTitle && !legacyTitle) warnings.push('В старом файле нет отдельного заголовка; название для просмотра взято из ID файла.');
+  if (!headers.length && !source.name && !legacyTitle && !legacyFileTitle) fail('Нет заголовка: header, name или именованная ветка 0 старого формата.');
   return {type:'drakon', name, access:'read', style:'', items,
     params:requireText(source.params,'params'), preview:{description,hints,warnings,...(legacy?{legacy:true}:{})}};
 }
-module.exports = {parseDiagram, MAX_SIZE, MAX_ITEMS};
+module.exports = {parseDiagram, legacyLabel, MAX_SIZE, MAX_ITEMS};

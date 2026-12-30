@@ -65,11 +65,11 @@ test('legacy file id, branch-zero title, HTML paragraphs and lists are projected
  const analysis=require('../src/logic-analysis').analyzeLogic(legacySource);
  assert.equal(analysis.title,d.name);assert.equal(analysis.findings.some(f=>f.code==='unsupported-metadata'),false);
 });
-test('legacy rich text is inert, not executable, and missing title/bad links remain rejected',()=>{
+test('legacy rich text is inert, not executable; absent legacy title has a safe fallback',()=>{
  const d=JSON.parse(legacySource);
  d.items['3'].content='<p>&lt;script&gt;alert(1)&lt;/script&gt;<br><img src=x onerror=alert(1)></p>';
  assert.equal(parseDiagram(JSON.stringify(d)).items['3'].content,'<script>alert(1)</script>\n<img src=x onerror=alert(1)>');
  d.items['4'].two='missing';assert.throws(()=>parseDiagram(JSON.stringify(d)),/отсутствующую/);
- d.items['4'].two='2';d.items['1'].content='<p> </p>';assert.throws(()=>parseDiagram(JSON.stringify(d)),/Нет заголовка/);
+ d.items['4'].two='2';d.items['1'].content='<p> </p>';const untitled=parseDiagram(JSON.stringify(d));assert.ok(untitled.name);assert.match(untitled.preview.warnings.join(' '),/ID файла/);
  d.items['1'].content='Title';d.id={};assert.throws(()=>parseDiagram(JSON.stringify(d)),/id/);
 });

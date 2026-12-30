@@ -3,6 +3,7 @@ const vscode = require('vscode');
 const {randomBytes} = require('node:crypto');
 const {parseDiagram, MAX_SIZE} = require('./diagram');
 const {makeHtml} = require('./html');
+const {diagnostic}=require('./legacy-diagnostic');
 const {parse:parseRailway} = require('./railway-graph');
 const {resolveHierarchy,readStandaloneModel} = require('./hierarchy');
 const {createPngSaver}=require('./png');
@@ -61,6 +62,10 @@ class DrakonPreviewProvider {
       // The JSON tab displays exactly this bounded document as inert text.
       // It is never executed, parsed by the webview, or sent outside the editor.
       const sourceText = typeof text === 'string' && text.length <= MAX_SIZE ? text : undefined;
+      if(!dsl&&!graph&&(error||railwayError)&&sourceText){
+        graph=diagnostic(sourceText,error||railwayError);
+        if(graph)railwayError=undefined;
+      }
       let hierarchy,standaloneModel,modelError;
       if(!error&&document.uri.scheme==='file'&&document.uri.fsPath){
         const buffer=p=>vscode.workspace.textDocuments?.find(x=>x.uri.scheme==='file'&&x.uri.fsPath===p&&x.isDirty)?.getText();
@@ -72,7 +77,7 @@ class DrakonPreviewProvider {
         }
       }
       if(disposed||version!==revision)return;
-      analysisSnapshot={revision:version,sourceText,dsl,hierarchy,standaloneModel,modelError};
+      analysisSnapshot={revision:version,sourceText,dsl,hierarchy,standaloneModel,modelError,diagnostic:graph?.profile==='diagnostic'};
       void Promise.resolve(webview.postMessage(error ? {type:'document',revision:version,error,sourceText,dsl,railwayError,graph}
         : {type:'document',revision:version,diagram,sourceText,hierarchy,graph,dsl,railwayError})).catch(()=>{});
     };
@@ -100,7 +105,8 @@ class DrakonPreviewProvider {
       // document snapshot. The message contains no paths, source or code.
       if(!ready||disposed||!analysisSnapshot||message.revision!==revision||message.revision!==analysisSnapshot.revision||
         !Number.isSafeInteger(message.requestId)||message.requestId<=0||Object.keys(message).some(k=>!['type','requestId','revision','machine'].includes(k)))return;
-      const {hierarchy,sourceText,dsl,standaloneModel,modelError}=analysisSnapshot;
+      const {hierarchy,sourceText,dsl,standaloneModel,modelError,diagnostic:diagnosticOnly}=analysisSnapshot;
+      if(diagnosticOnly)return; // diagnostic geometry has no formal model
       const root=message.machine===null;
       if(!root&&(typeof message.machine!=='string'||!hierarchy?.machines||!Object.hasOwn(hierarchy.machines,message.machine)))return;
       const entry=hierarchy?.machines?.[root?hierarchy?.root:message.machine];
