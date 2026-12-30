@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname,'..');
 const pkg = require('../package.json');
 const output = path.join(ROOT,'dist',pkg.name+'-'+pkg.version+'.vsix');
 const runtime = [
-  'package.json','src/diagram.js','src/legacy-diagnostic.js','src/extension.js','src/html.js','src/hierarchy.js','src/png.js','src/logic-analysis.js','src/model-check.js','src/petri-projection.js','src/petri-preview.js','media/petri-model.js','media/petri-view.js','media/petri.css',
+  'package.json','src/diagram.js','src/legacy-diagnostic.js','src/conformance.js','src/extension.js','src/html.js','src/hierarchy.js','src/png.js','src/logic-analysis.js','src/model-check.js','src/petri-projection.js','src/petri-preview.js','media/petri-model.js','media/petri-view.js','media/petri.css',
   'media/preview.js','media/state-colors.js','media/preview.css','media/vendor/drakonwidget.js',
   'src/railway-programming-preview.js','media/railway-programming-engine.js','media/railway-programming-diagram.js','media/railway-programming-view.js','media/railway-programming.css','railway-programming/LICENSE','railway-programming/NOTICE.md',
   'src/railway-graph.js','media/railway-layout.js','media/railway-raster.js','media/railway-view.js','media/railway.css','media/railway-LICENSE.txt','media/railway-NOTICE.md',
@@ -60,7 +60,7 @@ function readEntries(file) {
 // its documented repository transformation; all executable bytes are exact.
 function readmeWithAbsoluteLinks(raw) {
   const base='https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/HEAD/';
-  return raw.replace(/\]\((LICENSE|package\.json|README\.en\.md|media\/vendor\/NOTICE\.md|assets\/NOTICE\.md)\)/g,
+  return raw.replace(/\]\((LICENSE|package\.json|README\.en\.md|media\/vendor\/NOTICE\.md|assets\/NOTICE\.md|examples\/w-order\/order\.drakon|examples\/w-order\/adapter\.cjs)\)/g,
     (_,file)=>']('+base+file+')').replace('src="assets/drakon-hero.png"','src="https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/raw/HEAD/assets/drakon-hero.png"');
 }
 function validateEntries(entries) {

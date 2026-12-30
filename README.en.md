@@ -40,6 +40,17 @@ A station is a state; an event is an input selecting a transition. The dispatche
 
 [Canonical contract](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/docs/contract.md) · [Agent skill](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/skills/railway-programming/SKILL.md) · [Provenance](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/NOTICE.md). The local CLI of the pinned snapshot uses the same executor and accepts both suffixes: `node railway-programming/src/cli.mjs check examples/order.railway`; `node railway-programming/src/cli.mjs run examples/order.railway reserve paid finish`.
 
+## Conformance tests · W-method (next version)
+
+This checks the observable behavior of an independently implemented program, not just properties of its diagram. Supported: a strict finite native DRAKON mode dispatcher with a sibling `*.model.json`, or its corresponding DSL. Each reset has fixed finite declared inputs. This initial adapter has one input symbol, `step`; mode, data, terminal status and the reset snapshot must be observable through an independent test interface. A terminal repeats its observation on later steps. Arbitrary code and external effects are not modeled.
+
+1. Open the [order example](examples/w-order/order.drakon), then **Анализ логики** (logic analysis). The finite check must pass.
+2. Enter a justified upper bound on the **implementation's** states, e.g. 4 for this example. Select **Сохранить W-тесты** and choose a new `order.w-tests.json`.
+3. In an isolated test environment (no real payments, email or other effects), run separately: `node scripts/run-conformance.cjs order.w-tests.json examples/w-order/adapter.cjs order.w-results.json`. The [adapter](examples/w-order/adapter.cjs) implements `reset(input)` and `step("step")`, returning `{mode, data, terminal}`. For a real program adapt its actual public test interface, not the reference interpreter. Tests do not pass expected outputs to the adapter. Run trusted adapters only; the extension never executes adapter code.
+4. Enter the same bound, select **Сравнить наблюдения**, and import `order.w-results.json`. Matching observations are conditional evidence; a mismatch highlights the expected route on the railway. Incomplete, malformed or stale results cannot pass.
+
+The generator minimizes observable Mealy behavior, constructs state/transition covers, distinguishing suffixes, and intermediate words bounded by the difference between the assumed implementation bound and the minimal specification size. This is the classical W-method for deterministic complete Mealy machines ([Complete Test Suites for Automata in Monoidal Closed Categories](https://arxiv.org/abs/2411.13412)). Its guarantee requires a true upper bound, a complete observable interface, determinism, repeatable reset and trustworthy adapter. The number of diagram icons is not that bound. The extension neither establishes these assumptions for arbitrary software nor proves genuine execution from an imported file. Concurrent behavior, timing, external effects and inputs changed mid-run are outside this first implementation. No complete suite is claimed if its budget is exceeded.
+
 ## New in 0.14.4
 
 - Untitled legacy exports, empty optional links, and duration annotations.

@@ -1,0 +1,56 @@
+{
+  "initialMode": "NEW",
+  "inputs": {
+    "available": "bool"
+  },
+  "domains": {
+    "available": [
+      false,
+      true
+    ]
+  },
+  "data": {
+    "reserved": false
+  },
+  "dataDomains": {
+    "reserved": [
+      false,
+      true
+    ]
+  },
+  "rules": {
+    "Запас доступен?": {
+      "test": "$available"
+    },
+    "Установить резерв": {
+      "set": {
+        "reserved": true
+      }
+    }
+  },
+  "invariants": {
+    "Завершённый заказ требует резерва": [
+      "or",
+      [
+        "ne",
+        "$mode",
+        "DONE"
+      ],
+      "$reserved"
+    ]
+  },
+  "post": {
+    "Отказ не создаёт резерв": [
+      "or",
+      [
+        "ne",
+        "$mode",
+        "REFUSED"
+      ],
+      [
+        "not",
+        "$reserved"
+      ]
+    ]
+  }
+}

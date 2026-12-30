@@ -144,7 +144,9 @@ function paintWitness(){
  }
  nodes.get(witness.initial.mode).classList.add('witness-start');
  nodes.get(witness.final.mode).classList.add('witness-end');
- by('witness').hidden=false;by('witness-summary').textContent=(witness.initial.mode===witness.final.mode?'Красная пунктирная рамка: '+witness.final.mode+' (начало и нарушение).':'Зелёная рамка: '+witness.initial.mode+' (начало). Красная рамка: '+witness.final.mode+' (нарушение).')+' Фиолетовые рельсы: пройденный путь. Шаги и значения — в «Анализе логики».';
+ by('witness').hidden=false;by('witness-label').textContent=witness.kind==='conformance'?'Расхождение со спецификацией':'Контрпример';
+ if(witness.kind==='conformance'){by('witness-summary').textContent='Фиолетовые рельсы: ожидаемый маршрут по спецификации до расхождения, не фактический скрытый маршрут реализации. Красная рамка: ожидаемое состояние в точке расхождения.';return;}
+ by('witness-summary').textContent=(witness.initial.mode===witness.final.mode?'Красная пунктирная рамка: '+witness.final.mode+' (начало и нарушение).':'Зелёная рамка: '+witness.initial.mode+' (начало). Красная рамка: '+witness.final.mode+' (нарушение).')+' Фиолетовые рельсы: пройденный путь. Шаги и значения — в «Анализе логики».';
 }
 function setWitness(value){witness=value;paintWitness();return !by('witness').hidden;}
 by('witness-clear').onclick=()=>setWitness(null);

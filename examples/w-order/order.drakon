@@ -1,0 +1,85 @@
+{
+  "type": "drakon",
+  "name": "Проверка заказа",
+  "items": {
+    "1": {
+      "type": "end",
+      "content": ""
+    },
+    "2": {
+      "type": "header",
+      "content": "Проверка заказа"
+    },
+    "3": {
+      "type": "action",
+      "content": "Итог: rejected",
+      "one": "1"
+    },
+    "4": {
+      "type": "case",
+      "content": "REFUSED",
+      "one": "3"
+    },
+    "5": {
+      "type": "action",
+      "content": "Итог: ready",
+      "one": "1"
+    },
+    "6": {
+      "type": "case",
+      "content": "DONE",
+      "one": "5",
+      "two": "4"
+    },
+    "7": {
+      "type": "action",
+      "content": "Переход: DONE",
+      "one": "1"
+    },
+    "8": {
+      "type": "action",
+      "content": "Установить резерв",
+      "one": "7"
+    },
+    "9": {
+      "type": "case",
+      "content": "RESERVE",
+      "one": "8",
+      "two": "6"
+    },
+    "10": {
+      "type": "action",
+      "content": "Переход: RESERVE",
+      "one": "1"
+    },
+    "11": {
+      "type": "action",
+      "content": "Переход: REFUSED",
+      "one": "1"
+    },
+    "12": {
+      "type": "question",
+      "content": "Запас доступен?",
+      "flag1": 1,
+      "one": "10",
+      "two": "11"
+    },
+    "13": {
+      "type": "case",
+      "content": "NEW",
+      "one": "12",
+      "two": "9"
+    },
+    "14": {
+      "type": "select",
+      "content": "Управляющее состояние",
+      "one": "13"
+    },
+    "15": {
+      "type": "branch",
+      "content": "",
+      "branchId": 0,
+      "one": "14"
+    }
+  }
+}
