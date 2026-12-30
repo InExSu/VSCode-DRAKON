@@ -65,7 +65,7 @@ Version 0.9.0 changes the repository name and Marketplace ID to **`InExSu.vscode
 
 Install via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon-railway-petri-model-checker) or use the version-specific VSIX above.
 
-- `*.drakon` and `*.drakon.json`: native DrakonHub JSON with `type: "drakon"` and an `items` dictionary. Compatible DrakonWidget JSON with `name` and `items` but no `type` is also recognized by its structure, not merely the file extension.
+- `*.drakon` and `*.drakon.json`: native DrakonHub JSON with `type: "drakon"` and an `items` dictionary. Compatible DrakonWidget JSON with `name` and `items` but no `type` is also recognized by its structure, not merely the file extension. Legacy exports with `type: "drakon"`, `id`, `items` and a named `branchId: 0` instead of a separate header are supported; paragraphs, breaks, lists and basic emphasis in their labels are converted to safe plain text. Both DRAKON and structural Railway views work without changing the source JSON.
 - `*.railway`: preferred suffix, opens in the Railway Programming editor by default.
 - `*.railway.json`: backwards-compatible separate optional **DRAKON Preview — Railway Programming** editor for finite executable v1 models (events, signals, trace, counterexamples).
 - **Код исходный** opens the selected native `*.drakon` / `*.drakon.json` in VS Code’s JSON Text Editor; **ДРАКОН** in its title returns to the diagram. The built-in Source view stays read-only. DSL is not marked as JSON; native Undo/Save and graph refresh work.

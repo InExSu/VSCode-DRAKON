@@ -46,3 +46,30 @@ test('markup in annotations is preserved only as literal metadata',()=>{
   assert.equal(projected.preview.description,'<script>alert(1)</script>');
   assert.equal('hint' in projected.items.a1,false);
 });
+
+const legacySource=fs.readFileSync(path.join(__dirname,'fixtures','legacy-rich.drakon'),'utf8');
+test('legacy file id, branch-zero title, HTML paragraphs and lists are projected as text',()=>{
+ const original=JSON.parse(legacySource), d=parseDiagram(legacySource);
+ assert.equal(d.name,'Проверка заказа');assert.equal(d.preview.legacy,true);
+ assert.equal(d.items['3'].content,'Проверить & собрать:\n• Первый пункт\n• Второй пункт');
+ assert.equal(d.items['6'].content,'Вызвать отчёт');assert.equal(d.items['7'].content,'Примечание');
+ assert.deepEqual(Object.keys(d.items),Object.keys(original.items));
+ for(const [id,n] of Object.entries(original.items))for(const k of ['type','branchId','one','two','flag1'])assert.equal(d.items[id][k],n[k]);
+ assert.equal(d.access,'read');assert.equal('id' in d,false);
+ assert.equal(JSON.parse(legacySource).items['3'].content,original.items['3'].content);
+ const {parse,native}=require('../src/railway-graph'),g=parse(legacySource,'.drakon');
+ assert.deepEqual(g,native(d));assert.equal(g.title,d.name);assert.equal(g.profile,'flow');
+ assert.deepEqual(g.edges.filter(e=>e.from==='4').map(e=>[e.to,e.label]),[['5','да'],['2','нет']]);
+ assert.equal(g.nodes.find(n=>n.id==='3').label,d.items['3'].content);
+ assert.equal(g.edges.find(e=>e.from==='6').to,'8');
+ const analysis=require('../src/logic-analysis').analyzeLogic(legacySource);
+ assert.equal(analysis.title,d.name);assert.equal(analysis.findings.some(f=>f.code==='unsupported-metadata'),false);
+});
+test('legacy rich text is inert, not executable, and missing title/bad links remain rejected',()=>{
+ const d=JSON.parse(legacySource);
+ d.items['3'].content='<p>&lt;script&gt;alert(1)&lt;/script&gt;<br><img src=x onerror=alert(1)></p>';
+ assert.equal(parseDiagram(JSON.stringify(d)).items['3'].content,'<script>alert(1)</script>\n<img src=x onerror=alert(1)>');
+ d.items['4'].two='missing';assert.throws(()=>parseDiagram(JSON.stringify(d)),/отсутствующую/);
+ d.items['4'].two='2';d.items['1'].content='<p> </p>';assert.throws(()=>parseDiagram(JSON.stringify(d)),/Нет заголовка/);
+ d.items['1'].content='Title';d.id={};assert.throws(()=>parseDiagram(JSON.stringify(d)),/id/);
+});

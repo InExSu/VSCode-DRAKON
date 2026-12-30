@@ -65,7 +65,7 @@
 
 Установите расширение из [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=InExSu.vscode-drakon-railway-petri-model-checker) или скачайте VSIX по ссылке сверху.
 
-- `*.drakon`, `*.drakon.json`: JSON DrakonHub с `type: "drakon"` и словарём `items`. Совместимый JSON DrakonWidget с `name` и `items` без `type` тоже определяется по структуре, а не только по расширению.
+- `*.drakon`, `*.drakon.json`: JSON DrakonHub с `type: "drakon"` и словарём `items`. Совместимый JSON DrakonWidget с `name` и `items` без `type` тоже определяется по структуре, а не только по расширению. Поддерживаются старые экспорты с `type: "drakon"`, `id`, `items` и именованной веткой `branchId: 0` вместо отдельного заголовка; абзацы, переносы, списки и базовые выделения в таких подписях переводятся в безопасный простой текст. Доступны ДРАКОН и структурная железная дорога; исходный JSON не меняется.
 - `*.railway`: рекомендуемый суффикс, открывается по умолчанию в железнодорожном редакторе.
 - `*.railway.json`: совместимый отдельный опциональный редактор **DRAKON Preview — Railway Programming** для конечной исполняемой модели v1 (события, сигналы, трасса, контрпример).
 - Нативная геометрия DrakonWidget 1.5.7, включая силуэты, вопросы, циклы, параллельные ветви и подписи по-русски.

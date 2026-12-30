@@ -25,6 +25,25 @@ const requireText = (value,label, fallback='') => {
   if (typeof value !== 'string' || value.length > MAX_TEXT) fail(label + ': требуется строка до ' + MAX_TEXT + ' символов');
   return value;
 };
+// Older DrakonHub exports store a file id, use branch 0 as the title,
+// and serialize label formatting as HTML. Decode only a small text subset.
+// Never parse HTML into a DOM, load resources, or interpret links/attributes.
+function legacyLabel(value) {
+  return value
+    .replace(/<\/?(?:p|div|ul|ol)\s*>/gi, '\n')
+    .replace(/<li\s*>/gi, '\n• ')
+    .replace(/<\/li\s*>/gi, '\n')
+    .replace(/<br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/?(?:b|strong|i|em|u|s)\s*>/gi, '')
+    .replace(/&(?:amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#x[0-9a-f]{1,6});/gi, entity => {
+      const key=entity.slice(1,-1).toLowerCase();
+      const named={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
+      if (own(named,key)) return named[key];
+      const cp=key.startsWith('#x')?parseInt(key.slice(2),16):Number(key.slice(1));
+      return Number.isInteger(cp)&&cp>=32&&cp<=0x10ffff&&!(cp>=0xd800&&cp<=0xdfff)?String.fromCodePoint(cp):entity;
+    })
+    .split('\n').map(line=>line.trim()).filter(Boolean).join('\n');
+}
 function parseDiagram(input) {
   if (typeof input !== 'string' || input.length > MAX_SIZE) fail('Файл слишком большой для просмотра (предел 2 млн символов).');
   let source;
@@ -34,8 +53,12 @@ function parseDiagram(input) {
       (source.type !== 'drakon' && !(source.type === undefined && typeof source.name === 'string'))) {
     fail('Ожидается JSON-схема DrakonHub: type = "drakon", items — словарь иконок. Формат .drn (SQLite) и произвольный JSON не поддерживаются.');
   }
-  const allowedRoot = new Set(['type','items','style','name','access','params','description']);
+  const allowedRoot = new Set(['type','id','items','style','name','access','params','description']);
   for (const f of Object.keys(source)) if (!allowedRoot.has(f)) fail('Неизвестное поле схемы: ' + f);
+  const fileId = requireText(source.id,'id');
+  const legacy = source.type==='drakon' && Boolean(fileId.trim()) && !source.name &&
+    !Object.values(source.items).some(n=>n?.type==='header');
+  const labelText = (value,label) => legacy ? legacyLabel(requireText(value,label)) : requireText(value,label);
   const keys = Object.keys(source.items);
   if (!keys.length || keys.length > MAX_ITEMS) fail('Ожидается от 1 до ' + MAX_ITEMS + ' иконок.');
   const items = {};
@@ -70,8 +93,8 @@ function parseDiagram(input) {
       const hint = requireText(raw.hint,label + '.hint');
       if (hint.trim()) hints[id] = hint;
     }
-    if (own(raw,'content')) node.content = requireText(raw.content,label + '.content');
-    if (own(raw,'secondary')) node.secondary = requireText(raw.secondary,label + '.secondary');
+    if (own(raw,'content')) node.content = labelText(raw.content,label + '.content');
+    if (own(raw,'secondary')) node.secondary = labelText(raw.secondary,label + '.secondary');
     if (['question','select','loopbegin'].includes(kind) && !(node.content || '').trim()) fail(label + ': отсутствует текст условия/цикла');
     if (kind === 'arrow-loop' && node.content) fail(label + ': arrow-loop не должен иметь текста');
     for (const f of ['one','two','side']) {
@@ -225,9 +248,10 @@ function parseDiagram(input) {
     } else if (open.length && ['branch','end'].includes(kind)) fail('Иконка ' + id + ': выход в обход loopend.');
     for (const to of edges(id)) loopChecks.push([to,open]);
   }
-  const name = requireText(source.name,'name') || items[headers[0]]?.content || 'Схема ДРАКОН';
-  if (!headers.length && !source.name) fail('Нет заголовка: header или name.');
+  const legacyTitle = legacy && items[branches[0]].branchId===0 ? (items[branches[0]].content||'').trim() : '';
+  const name = requireText(source.name,'name') || items[headers[0]]?.content || legacyTitle || 'Схема ДРАКОН';
+  if (!headers.length && !source.name && !legacyTitle) fail('Нет заголовка: header, name или именованная ветка 0 старого формата.');
   return {type:'drakon', name, access:'read', style:'', items,
-    params:requireText(source.params,'params'), preview:{description,hints,warnings}};
+    params:requireText(source.params,'params'), preview:{description,hints,warnings,...(legacy?{legacy:true}:{})}};
 }
 module.exports = {parseDiagram, MAX_SIZE, MAX_ITEMS};
