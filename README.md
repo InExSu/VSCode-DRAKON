@@ -2,12 +2,12 @@
 
 [![GitHub repository](https://img.shields.io/badge/GitHub-repository-181717?logo=github)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker)
 [![Checks and VSIX](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.14.3-blue)](package.json)
+[![Version](https://img.shields.io/badge/version-0.14.4-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Русский** · [English](README.en.md)
 
-**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Скачать DRAKON Railway, Petri & Model Checker 0.14.3 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.14.3/vscode-drakon-railway-petri-model-checker-0.14.3.vsix)**
+**[Релизы GitHub](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases)** · **[Скачать DRAKON Railway, Petri & Model Checker 0.14.4 (.vsix)](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/releases/download/v0.14.4/vscode-drakon-railway-petri-model-checker-0.14.4.vsix)**
 
 
 <img src="assets/drakon-hero.png" alt="Дракон и русалка над океаном" width="420">
@@ -22,7 +22,7 @@
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/drakon-state-colors-dark.png" alt="Тот же силуэт в тёмной теме" width="900">
 
-## Railway Programming — исполняемая железная дорога — 0.14.3
+## Railway Programming — исполняемая железная дорога — 0.14.4
 
 <img src="https://raw.githubusercontent.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/main/assets/railway-dispatch.png" alt="Исполняемая железная дорога и диспетчерская после резервирования товара" width="900">
 
@@ -39,6 +39,12 @@
 Станция — состояние, событие — вход, который выбирает переход. В диспетчерской отображается имеющийся `stations[].label` и точный ID станции. Для событий добавьте необязательный авторский словарь `"eventLabels": {"reserve": "Зарезервировать товар", "paid": "Получить оплату"}` в корень JSON. Ключи — объявленные `tracks[].on`, непустые подписи до 128 символов; подписи в выпадающем списке, светофорах, трассе и контрпримерах показываются с исходным ID. При отсутствии подписи виден ID, без автоматического перевода. Блок «Точные данные и ID (JSON)» сохраняет машинные значения. Примеры: [русский](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order-labeled.ru.railway), [английский](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/examples/order-labeled.en.railway). Это только метаданные представления, не изменяют проверку или диспетчеризацию. Старые модели остаются валидными в новой версии; добавляйте eventLabels только после установки 0.12.0 или новее: старый строгий парсер 0.11.0 отвергает новое поле.
 
 [Канонический контракт](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/docs/contract.md) · [Скилл для ИИ-агентов](https://github.com/InExSu/RailWay-Code-based-visual-program-design/blob/main/skills/railway-programming/SKILL.md) · [История переноса](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/blob/main/railway-programming/NOTICE.md). Локальный CLI зафиксированного снимка использует тот же исполнитель и принимает оба расширения: `node railway-programming/src/cli.mjs check examples/order.railway`; `node railway-programming/src/cli.mjs run examples/order.railway reserve paid finish`.
+
+## Что нового в 0.14.4
+
+- Поддержка старых файлов без отдельного заголовка; пустых необязательных ссылок и аннотаций длительности.
+- Учебный диагностический граф для нестандартных и ошибочных примеров с отключённой формальной проверкой; исходники не меняются.
+- Локальная проверка 854 файлов: 738 строгих разборов, 116 диагностических графов; расчёт обычной раскладки и «Змейки» выполнен для всех. Это не проверка корректности всех алгоритмов.
 
 ## Что нового в 0.14.3
 
@@ -77,7 +83,7 @@
 - Одинаковый общий рендер Railway, CLI SVG и PNG: значки станций, депо, флаги конечных, условие и действие; полная подсветка выбранной трассы контрпримера.
 - Масштаб, прокрутка, панорама и «Вписать» для исполняемой железной дороги. Экспорт не зависит от масштаба.
 
-## Что работает в версии 0.14.3
+## Что работает в версии 0.14.4
 
 ### Переход с 0.8.0
 
@@ -264,7 +270,7 @@ npm run test:package
 npm run test:desktop
 ```
 
-Готовый архив `dist/vscode-drakon-railway-petri-model-checker-0.14.3.vsix` и контрольная сумма `.sha256` создаются локально. Паковщик, Playwright, официальный @vscode/test-electron и ZIP-проверка зафиксированы в `package-lock.json`. Для сборки ничего не публикуется и не требуется Marketplace-токен; для установки зависимостей, тестового Chromium и настольного VS Code нужен интернет. В Linux без графического сеанса запустите `xvfb-run -a npm run test:desktop`; тест создаёт отдельный одноразовый профиль и не использует пользовательские настройки/расширения. `npm run package` использует уже установленные зависимости, проверяет состав пакета, байты runtime, manifest, лицензии и SHA-256 виджета. Повторная отдельная проверка: `npm run verify:vsix`. Воспроизводимы зависимости и содержимое пакета; двоичное совпадение ZIP (время, упаковка) не обещается.
+Готовый архив `dist/vscode-drakon-railway-petri-model-checker-0.14.4.vsix` и контрольная сумма `.sha256` создаются локально. Паковщик, Playwright, официальный @vscode/test-electron и ZIP-проверка зафиксированы в `package-lock.json`. Для сборки ничего не публикуется и не требуется Marketplace-токен; для установки зависимостей, тестового Chromium и настольного VS Code нужен интернет. В Linux без графического сеанса запустите `xvfb-run -a npm run test:desktop`; тест создаёт отдельный одноразовый профиль и не использует пользовательские настройки/расширения. `npm run package` использует уже установленные зависимости, проверяет состав пакета, байты runtime, manifest, лицензии и SHA-256 виджета. Повторная отдельная проверка: `npm run verify:vsix`. Воспроизводимы зависимости и содержимое пакета; двоичное совпадение ZIP (время, упаковка) не обещается.
 
 [CI](https://github.com/InExSu/VSCode-DRAKON-Railway-Petri-Model-Checker/actions/workflows/ci.yml) запускает Node-тесты, Chromium, проверку реального настольного VS Code и сборку на чистом checkout. Успешная проверка сохраняет VSIX и его SHA-256 как временный artifact (7 дней), который можно скачать со страницы запуска. Badge показывает фактический результат, а до первого запуска на main статус может отсутствовать. CI ничего не публикует в Marketplace и не создаёт GitHub Release.
 
